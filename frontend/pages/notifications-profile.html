@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notifications &amp; Profile — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+    <div class="app-shell" id="app-shell">
+        <main class="page-content" id="page-content">
+            <section class="page-header">
+                <div>
+                    <div class="page-eyebrow">Account center</div>
+                    <h1>Notifications &amp; profile</h1>
+                    <p class="page-subtitle" id="np-subtitle">Manage your personal details and stay up to date.</p>
+                </div>
+                <div class="page-actions">
+                    <button type="button" class="btn btn-secondary" id="np-logout-btn"></button>
+                </div>
+            </section>
+
+            <section class="grid-main-aside">
+                <div class="card">
+                    <div class="card-header" style="margin-bottom:var(--space-3);">
+                        <div>
+                            <h2 class="card-title">Notifications</h2>
+                            <p class="card-subtitle" id="notif-subtitle">Recent activity in your household</p>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-secondary" id="mark-all-read-btn">Mark all as read</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
+                        <span class="badge badge-lavender" id="notif-unread-pill">0 unread</span>
+                        <div class="tab-group" id="notif-filter-tabs">
+                            <button type="button" class="tab-btn is-active" data-unread="">All</button>
+                            <button type="button" class="tab-btn" data-unread="true">Unread</button>
+                        </div>
+                    </div>
+                    <div id="notif-list"></div>
+                </div>
+
+                <aside class="aside-stack">
+                    <form class="card flex flex-col gap-4" id="profile-form" novalidate>
+                        <div>
+                            <h2 class="card-title">Profile settings</h2>
+                            <p class="card-subtitle">Your personal details <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px;">Mock-only</span></p>
+                        </div>
+
+                        <div class="flex items-center gap-3">
+                            <div id="profile-avatar"></div>
+                            <div>
+                                <div class="font-bold" id="profile-display-name">—</div>
+                                <div class="text-xs text-subtle" id="profile-display-meta">—</div>
+                            </div>
+                        </div>
+
+                        <div id="profile-alert"></div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="prof-name">Full name</label>
+                            <input class="form-control" id="prof-name" type="text" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="prof-email">Email address</label>
+                            <input class="form-control" id="prof-email" type="email" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="prof-phone">Phone number <span class="optional">(optional)</span></label>
+                            <input class="form-control" id="prof-phone" type="tel">
+                        </div>
+
+                        <button type="submit" class="btn btn-primary" id="save-profile-btn"></button>
+                    </form>
+
+                    <div class="card">
+                        <h2 class="card-title">Notification preferences</h2>
+                        <p class="card-subtitle mb-4">Choose what you hear about. <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px;">Mock-only</span></p>
+                        <div id="prefs-list"></div>
+                    </div>
+
+                    <div class="card hidden" id="demo-reset-card">
+                        <h3 class="card-title">Demo data</h3>
+                        <p class="text-xs text-muted mt-1">Restore Green Nest December 2026 sample data in localStorage.</p>
+                        <button type="button" class="btn btn-sm btn-secondary btn-block mt-3" id="reset-demo-btn">Reset demo data</button>
+                    </div>
+                </aside>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/components/modal.js"></script>
+    <script src="../js/components/layout.js"></script>
+    <script src="../js/pages/notifications-profile.js"></script>
+</body>
+</html>
