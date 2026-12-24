@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settlements — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+    <div class="app-shell" id="app-shell">
+        <main class="page-content" id="page-content">
+            <section class="page-header">
+                <div>
+                    <div class="page-eyebrow">Household balances</div>
+                    <h1>Settlements</h1>
+                    <p class="page-subtitle" id="settle-subtitle">See who owes whom, verify proofs, and optimize transfers.</p>
+                </div>
+                <div class="page-actions">
+                    <a href="settle-up.html" class="btn btn-primary" id="go-settle-up-btn"></a>
+                </div>
+            </section>
+
+            <section class="kpi-grid" id="settle-kpis"></section>
+
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Who owes whom</h2>
+                        <p class="card-subtitle" id="who-owes-subtitle">Optimized net transfers</p>
+                    </div>
+                    <span class="badge badge-danger" id="who-owes-badge">0 pending</span>
+                </div>
+                <div id="who-owes-body"></div>
+            </section>
+
+            <div class="alert alert-info" id="balance-explanation"></div>
+
+            <!-- M4 & M6 Recorded Settlements & Proofs -->
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Recorded payments &amp; proof verification</h2>
+                        <p class="card-subtitle">Upload payment proofs, verify received transfers, or reject with a reason.</p>
+                    </div>
+                    <div class="tab-group" id="st-filter-tabs">
+                        <button type="button" class="tab-btn is-active" data-status="">All</button>
+                        <button type="button" class="tab-btn" data-status="AWAITING_PROOF">Awaiting proof</button>
+                        <button type="button" class="tab-btn" data-status="PENDING">Pending</button>
+                        <button type="button" class="tab-btn" data-status="VERIFIED">Verified</button>
+                        <button type="button" class="tab-btn" data-status="REJECTED">Rejected</button>
+                        <button type="button" class="tab-btn" data-status="CANCELLED">Cancelled</button>
+                    </div>
+                </div>
+                <div id="settlements-records-body"></div>
+            </section>
+
+            <!-- M5 Optimization Comparison -->
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Transaction optimization</h2>
+                        <p class="card-subtitle">Compare raw split-level debts against Greedy Min-Cash-Flow suggestions.</p>
+                    </div>
+                    <span class="badge badge-success" id="opt-savings-badge">—</span>
+                </div>
+                <div id="opt-body"></div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/components/modal.js"></script>
+    <script src="../js/components/layout.js"></script>
+    <script src="../js/pages/settlements.js"></script>
+</body>
+</html>
