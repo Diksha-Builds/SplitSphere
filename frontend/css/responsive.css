@@ -1,0 +1,43 @@
+/* ============================================================================
+ * SplitSphere — Responsive Breakpoints (Phase 0)
+ * Targets: Desktop (>=1200px), Laptop (992-1199px), Tablet (768-991px),
+ *          Mobile (<=767px)
+ * ============================================================================ */
+
+/* Laptop */
+@media (max-width: 1199px) {
+    .container {
+        padding: var(--space-5);
+    }
+}
+
+/* Tablet */
+@media (max-width: 991px) {
+    :root {
+        --topbar-height: 56px;
+    }
+
+    .card {
+        padding: var(--space-6);
+    }
+}
+
+/* Mobile */
+@media (max-width: 767px) {
+    h1 {
+        font-size: var(--text-2xl);
+    }
+
+    .container {
+        padding: var(--space-4);
+    }
+
+    .card {
+        padding: var(--space-5);
+        border-radius: var(--radius-lg);
+    }
+
+    .meta-grid {
+        grid-template-columns: 1fr;
+    }
+}

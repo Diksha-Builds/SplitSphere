@@ -1,0 +1,32 @@
+# Maven build outputs
+backend/target/
+*.war
+*.jar
+*.class
+
+# Local runtime configuration & secrets (never commit credentials)
+backend/src/main/resources/application.properties
+application.properties
+.env
+*.local.properties
+
+# External uploaded payment proofs (if pointed inside repo root)
+.splitsphere-uploads/
+uploads/
+
+# Logs
+*.log
+logs/
+
+# IDE & Editor files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,24 @@
+# ============================================================================
+# SplitSphere Backend Configuration Template (Phase 0)
+# Copy this file to `application.properties` in the same directory and fill in
+# your local credentials. NEVER commit `application.properties` to Git.
+# ============================================================================
+
+# MySQL 8 JDBC Configuration
+db.url=jdbc:mysql://localhost:3306/splitsphere?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
+db.username=YOUR_MYSQL_USERNAME
+db.password=YOUR_MYSQL_PASSWORD
+
+# HikariCP Pool Settings
+db.pool.maximumPoolSize=10
+db.pool.minimumIdle=2
+db.pool.connectionTimeoutMs=10000
+
+# External Payment Proof Storage Directory (MUST be outside Tomcat webapps/)
+# Example Windows path: C:/splitsphere-data/proofs
+proof.storage.dir=C:/splitsphere-data/proofs
+proof.max.file.size.bytes=5242880
+
+# Invitation Defaults (M1)
+invitation.default.expiry.days=7
+invitation.code.length=8
