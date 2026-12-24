@@ -3,58 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SplitSphere — Phase 0 Scaffold</title>
+    <title>SplitSphere</title>
     <link rel="stylesheet" href="css/variables.css">
     <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/components.css">
-    <link rel="stylesheet" href="css/responsive.css">
 </head>
 <body>
-    <main class="container scaffold-shell">
-        <section class="card scaffold-card">
-            <span class="badge badge-info">Phase 0 • Setup &amp; Freeze</span>
-            <h1>SplitSphere</h1>
-            <p class="text-muted">
-                A Peer Expense Splitting and Transaction Optimization System
-            </p>
-            <hr class="divider">
-            <dl class="meta-grid">
-                <div>
-                    <dt>Default Currency</dt>
-                    <dd id="meta-currency">—</dd>
-                </div>
-                <div>
-                    <dt>API Base URL</dt>
-                    <dd id="meta-api-url">—</dd>
-                </div>
-                <div>
-                    <dt>Data Mode</dt>
-                    <dd id="meta-mode">—</dd>
-                </div>
-                <div>
-                    <dt>Categories Configured</dt>
-                    <dd id="meta-categories">—</dd>
-                </div>
-            </dl>
-            <p class="text-muted text-sm">
-                This smoke-test page confirms the frontend scaffold and Maven WAR bundling work correctly.
-                Application modules (M1–M9) will be built starting in Phase 1.
-            </p>
-        </section>
-    </main>
+    <div class="splash-screen">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="text-sm font-semibold">Loading SplitSphere…</p>
+    </div>
 
     <script src="js/config.js"></script>
     <script src="js/constants.js"></script>
+    <script src="js/utils/format.js"></script>
+    <script src="js/utils/storage.js"></script>
     <script src="js/mock-api.js"></script>
     <script src="js/api.js"></script>
     <script>
-        (function () {
-            const cfg = window.SPLITSPHERE_CONFIG;
-            const c = window.SPLITSPHERE_CONSTANTS;
-            document.getElementById('meta-currency').textContent = `${c.CURRENCY.CODE} (${c.CURRENCY.SYMBOL})`;
-            document.getElementById('meta-api-url').textContent = cfg.API_BASE_URL;
-            document.getElementById('meta-mode').textContent = cfg.USE_MOCK ? 'Mock Skeleton (Dev)' : 'Live Same-Origin API';
-            document.getElementById('meta-categories').textContent = `${c.EXPENSE_CATEGORIES.length} defaults`;
+        (async function () {
+            try {
+                const res = await window.SplitSphereApi.me();
+                if (res.data && res.data.activeHousehold) {
+                    window.location.replace('pages/dashboard.html');
+                } else {
+                    window.location.replace('pages/onboarding.html');
+                }
+            } catch (_err) {
+                window.location.replace('pages/login.html');
+            }
         })();
     </script>
 </body>
