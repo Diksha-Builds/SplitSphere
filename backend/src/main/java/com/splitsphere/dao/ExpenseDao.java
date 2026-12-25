@@ -105,6 +105,34 @@ public class ExpenseDao {
         }
     }
 
+    /**
+     * Inserts one participant's allocation and returns its generated split_id.
+     */
+    public int insertSplitReturningId(Connection conn, ExpenseSplit split) throws SQLException {
+        String sql =
+                "INSERT INTO expense_splits "
+              + "(expense_id, user_id, input_value, share_amount, settlement_flag) "
+              + "VALUES (?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setInt(1, split.getExpenseId());
+            ps.setInt(2, split.getUserId());
+            if (split.getInputValue() == null) {
+                ps.setNull(3, Types.DECIMAL);
+            } else {
+                ps.setBigDecimal(3, split.getInputValue());
+            }
+            ps.setBigDecimal(4, split.getShareAmount());
+            ps.setString(5, split.getSettlementFlag());
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+                throw new SQLException("Creating expense split failed, no generated split_id returned.");
+            }
+        }
+    }
+
 
     /**
      * Checks whether any settlement allocation references this expense's splits.
@@ -166,8 +194,7 @@ public class ExpenseDao {
             ps.setInt(8, expense.getExpenseId());
             ps.setInt(9, expense.getHouseholdId());
 
-            ps.executeUpdate();
-            return true;
+            return ps.executeUpdate() > 0;
         }
     }
 
@@ -372,5 +399,219 @@ public class ExpenseDao {
         split.setUserName(rs.getString("full_name"));
 
         return split;
+    }
+
+    // =========================================================================
+    // Additional read/aggregation methods for M3, M4, M7, M9
+    // =========================================================================
+
+    public Optional<Expense> findByIdIncludingDeleted(
+            Connection conn, int householdId, int expenseId) throws SQLException {
+        String sql =
+                "SELECT expense_id, household_id, created_by, paid_by, "
+              + "expense_type, reference_expense_id, description, category, "
+              + "total_amount, split_module, split_method, criterion_id, "
+              + "expense_date, notes, is_deleted, deleted_at, deleted_by, "
+              + "created_at, updated_at "
+              + "FROM expenses "
+              + "WHERE household_id = ? AND expense_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, householdId);
+            ps.setInt(2, expenseId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapExpenseRow(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<Expense> findByIdForUpdate(
+            Connection conn, int householdId, int expenseId) throws SQLException {
+        String sql =
+                "SELECT expense_id, household_id, created_by, paid_by, "
+              + "expense_type, reference_expense_id, description, category, "
+              + "total_amount, split_module, split_method, criterion_id, "
+              + "expense_date, notes, is_deleted, deleted_at, deleted_by, "
+              + "created_at, updated_at "
+              + "FROM expenses "
+              + "WHERE household_id = ? AND expense_id = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, householdId);
+            ps.setInt(2, expenseId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapExpenseRow(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public List<Expense> findAdjustmentsByReferenceId(
+            Connection conn, int householdId, int referenceExpenseId) throws SQLException {
+        String sql =
+                "SELECT expense_id, household_id, created_by, paid_by, "
+              + "expense_type, reference_expense_id, description, category, "
+              + "total_amount, split_module, split_method, criterion_id, "
+              + "expense_date, notes, is_deleted, deleted_at, deleted_by, "
+              + "created_at, updated_at "
+              + "FROM expenses "
+              + "WHERE household_id = ? AND reference_expense_id = ? "
+              + "  AND expense_type = 'ADJUSTMENT' AND is_deleted = FALSE "
+              + "ORDER BY created_at ASC, expense_id ASC";
+        List<Expense> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, householdId);
+            ps.setInt(2, referenceExpenseId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapExpenseRow(rs));
+                }
+            }
+        }
+        return list;
+    }
+
+    public List<Expense> findByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            Integer year,
+            Integer month,
+            String category,
+            String splitModule,
+            Integer paidBy,
+            boolean includeDeleted,
+            int offset,
+            int limit) throws SQLException {
+        StringBuilder sql = new StringBuilder(
+                "SELECT expense_id, household_id, created_by, paid_by, "
+              + "expense_type, reference_expense_id, description, category, "
+              + "total_amount, split_module, split_method, criterion_id, "
+              + "expense_date, notes, is_deleted, deleted_at, deleted_by, "
+              + "created_at, updated_at "
+              + "FROM expenses WHERE household_id = ? ");
+        List<Object> params = new ArrayList<>();
+        params.add(householdId);
+
+        if (!includeDeleted) {
+            sql.append("AND is_deleted = FALSE ");
+        }
+        if (year != null) {
+            sql.append("AND YEAR(expense_date) = ? ");
+            params.add(year);
+        }
+        if (month != null) {
+            sql.append("AND MONTH(expense_date) = ? ");
+            params.add(month);
+        }
+        if (category != null) {
+            sql.append("AND category = ? ");
+            params.add(category);
+        }
+        if (splitModule != null) {
+            sql.append("AND split_module = ? ");
+            params.add(splitModule);
+        }
+        if (paidBy != null) {
+            sql.append("AND paid_by = ? ");
+            params.add(paidBy);
+        }
+
+        sql.append("ORDER BY expense_date DESC, created_at DESC, expense_id DESC LIMIT ? OFFSET ?");
+        params.add(limit);
+        params.add(offset);
+
+        List<Expense> expenses = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    expenses.add(mapExpenseRow(rs));
+                }
+            }
+        }
+        return expenses;
+    }
+
+    /**
+     * Sums active non-deleted expenses (REGULAR and ADJUSTMENT) for a household in a given year/month.
+     * Adjustment records carry the original expense's expense_date, so they attribute automatically
+     * to the original expense's month.
+     */
+    public java.math.BigDecimal sumMonthlySpend(
+            Connection conn, int householdId, int year, int month) throws SQLException {
+        String sql =
+                "SELECT COALESCE(SUM(total_amount), 0.00) AS total_spent "
+              + "FROM expenses "
+              + "WHERE household_id = ? "
+              + "  AND is_deleted = FALSE "
+              + "  AND YEAR(expense_date) = ? "
+              + "  AND MONTH(expense_date) = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, householdId);
+            ps.setInt(2, year);
+            ps.setInt(3, month);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    java.math.BigDecimal val = rs.getBigDecimal("total_spent");
+                    return val == null ? java.math.BigDecimal.ZERO.setScale(2) : val.setScale(2, java.math.RoundingMode.HALF_UP);
+                }
+                return java.math.BigDecimal.ZERO.setScale(2);
+            }
+        }
+    }
+
+    /**
+     * Returns category -> total_spent for active non-deleted expenses in the specified year/month.
+     */
+    public java.util.Map<String, java.math.BigDecimal> sumMonthlySpendByCategory(
+            Connection conn, int householdId, int year, int month) throws SQLException {
+        String sql =
+                "SELECT category, COALESCE(SUM(total_amount), 0.00) AS total_spent "
+              + "FROM expenses "
+              + "WHERE household_id = ? "
+              + "  AND is_deleted = FALSE "
+              + "  AND YEAR(expense_date) = ? "
+              + "  AND MONTH(expense_date) = ? "
+              + "GROUP BY category";
+        java.util.Map<String, java.math.BigDecimal> map = new java.util.HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, householdId);
+            ps.setInt(2, year);
+            ps.setInt(3, month);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    map.put(rs.getString("category"),
+                            rs.getBigDecimal("total_spent").setScale(2, java.math.RoundingMode.HALF_UP));
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * Returns "YYYY-MM" -> total_spent for active non-deleted expenses across an inclusive date range.
+     */
+    public java.util.Map<String, java.math.BigDecimal> sumSpendByMonthRange(
+            Connection conn, int householdId, java.sql.Date startDate, java.sql.Date endDate) throws SQLException {
+        String sql =
+                "SELECT YEAR(expense_date) AS yr, MONTH(expense_date) AS mo, "
+              + "COALESCE(SUM(total_amount), 0.00) AS total_spent "
+              + "FROM expenses "
+              + "WHERE household_id = ? "
+              + "  AND is_deleted = FALSE "
+              + "  AND expense_date BETWEEN ? AND ? "
+              + "GROUP BY YEAR(expense_date), MONTH(expense_date)";
+        java.util.Map<String, java.math.BigDecimal> map = new java.util.HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, householdId);
+            ps.setDate(2, startDate);
+            ps.setDate(3, endDate);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String key = String.format("%04d-%02d", rs.getInt("yr"), rs.getInt("mo"));
+                    map.put(key, rs.getBigDecimal("total_spent").setScale(2, java.math.RoundingMode.HALF_UP));
+                }
+            }
+        }
+        return map;
     }
 }

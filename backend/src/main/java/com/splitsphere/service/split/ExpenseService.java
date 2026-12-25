@@ -5,6 +5,7 @@ import com.splitsphere.config.DBConnection;
 import com.splitsphere.dao.ActivityLogDao;
 import com.splitsphere.dao.ExpenseDao;
 import com.splitsphere.dao.HouseholdMemberDao;
+import com.splitsphere.dao.NotificationDao;
 import com.splitsphere.dto.ExpenseDtos;
 import com.splitsphere.exception.NotFoundException;
 import com.splitsphere.exception.ValidationException;
@@ -12,6 +13,8 @@ import com.splitsphere.model.ActivityLog;
 import com.splitsphere.model.Expense;
 import com.splitsphere.model.ExpenseSplit;
 import com.splitsphere.model.HouseholdMember;
+import com.splitsphere.model.Notification;
+import com.splitsphere.service.budget.BudgetService;
 import com.splitsphere.util.JsonUtil;
 
 import java.math.BigDecimal;
@@ -32,6 +35,8 @@ public class ExpenseService {
     private final ExpenseDao expenseDao = new ExpenseDao();
     private final HouseholdMemberDao householdMemberDao = new HouseholdMemberDao();
     private final ActivityLogDao activityLogDao = new ActivityLogDao();
+    private final NotificationDao notificationDao = new NotificationDao();
+    private final BudgetService budgetService = new BudgetService();
     private final SplitCalculator splitCalculator = new SplitCalculator();
 
     private static final Set<String> CATEGORIES = Set.of(
@@ -329,6 +334,23 @@ public ExpenseDtos.ExpenseListItem getExpense(
 
             activityLogDao.insert(conn, log);
 
+            // M8: Notify other active members of the newly added expense
+            List<Integer> activeUserIds = householdMemberDao.findActiveUserIds(conn, householdId);
+            String notifTitle = "New Expense Added";
+            String notifMsg = "A new expense \"" + expense.getDescription() + "\" (₹"
+                    + request.totalAmount.toPlainString() + ") was added.";
+            for (Integer recipientId : activeUserIds) {
+                if (recipientId != actorId) {
+                    Notification n = new Notification(
+                            householdId, recipientId, Notification.TYPE_EXPENSE_ADDED, notifTitle, notifMsg);
+                    n.setExpenseId(expenseId);
+                    notificationDao.insert(conn, n);
+                }
+            }
+
+            // M7: Evaluate monthly budget crossing-event guard
+            budgetService.evaluateBudgetInTransaction(conn, householdId, expenseDate, expenseId);
+
             conn.commit();
 
             return new ExpenseDtos.CreateExpenseResponse(
@@ -526,6 +548,14 @@ public ExpenseDtos.ExpenseListItem getExpense(
 
             activityLogDao.insert(conn, log);
 
+            // M7: Re-evaluate budget for both previous and updated months
+            budgetService.evaluateBudgetInTransaction(
+                    conn, householdId, existing.getExpenseDate().toLocalDate(), expenseId);
+            if (!existing.getExpenseDate().equals(updated.getExpenseDate())) {
+                budgetService.evaluateBudgetInTransaction(
+                        conn, householdId, updated.getExpenseDate().toLocalDate(), expenseId);
+            }
+
             conn.commit();
 
             return response;
@@ -621,6 +651,10 @@ public ExpenseDtos.ExpenseListItem getExpense(
             );
 
             activityLogDao.insert(conn, log);
+
+            // M7: Re-evaluate budget so exceeded_event_active resets if spend drops <= budget
+            budgetService.evaluateBudgetInTransaction(
+                    conn, householdId, existing.getExpenseDate().toLocalDate(), null);
 
             conn.commit();
 

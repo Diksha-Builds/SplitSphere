@@ -4,6 +4,11 @@ import java.sql.Timestamp;
 
 public class Notification {
 
+    public static final String TYPE_EXPENSE_ADDED = "EXPENSE_ADDED";
+    public static final String TYPE_BUDGET_EXCEEDED = "BUDGET_EXCEEDED";
+    public static final String TYPE_SETTLEMENT_PENDING = "SETTLEMENT_PENDING";
+    public static final String TYPE_SETTLEMENT_VERIFIED = "SETTLEMENT_VERIFIED";
+    public static final String TYPE_SETTLEMENT_REJECTED = "SETTLEMENT_REJECTED";
     public static final String TYPE_ADMIN_TRANSFERRED = "ADMIN_TRANSFERRED";
 
     private int notificationId;

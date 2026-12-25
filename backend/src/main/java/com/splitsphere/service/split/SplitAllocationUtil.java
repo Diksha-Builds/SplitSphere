@@ -8,12 +8,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-final class SplitAllocationUtil {
+public final class SplitAllocationUtil {
 
     private SplitAllocationUtil() {
     }
 
-    static void validateTotal(BigDecimal totalAmount) {
+    public static void validateTotal(BigDecimal totalAmount) {
         if (totalAmount == null || totalAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ValidationException(
                     "totalAmount",
@@ -33,7 +33,7 @@ final class SplitAllocationUtil {
         }
     }
 
-    static void validateParticipants(List<BigDecimal> inputValues) {
+    public static void validateParticipants(List<BigDecimal> inputValues) {
         if (inputValues == null || inputValues.isEmpty()) {
             throw new ValidationException(
                     "participants",
@@ -43,7 +43,7 @@ final class SplitAllocationUtil {
         }
     }
 
-    static List<BigDecimal> allocateProportionally(
+    public static List<BigDecimal> allocateProportionally(
             BigDecimal totalAmount,
             List<BigDecimal> weights
     ) {

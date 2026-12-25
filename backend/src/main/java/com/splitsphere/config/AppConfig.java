@@ -97,4 +97,27 @@ public final class AppConfig {
     public static int getInvitationCodeLength() {
         return getInt("invitation.code.length", 8);
     }
+
+    public static String getProofStorageDir() {
+        ensureLoaded();
+        String value = PROPERTIES.getProperty("proof.storage.dir");
+        if (value == null || value.isBlank()) {
+            return System.getProperty("java.io.tmpdir") + "/splitsphere-proofs";
+        }
+        return value.trim();
+    }
+
+    public static long getProofMaxFileSizeBytes() {
+        ensureLoaded();
+        String value = PROPERTIES.getProperty("proof.max.file.size.bytes");
+        if (value == null || value.isBlank()) {
+            return 5L * 1024L * 1024L;
+        }
+        try {
+            long parsed = Long.parseLong(value.trim());
+            return parsed > 0 ? parsed : 5L * 1024L * 1024L;
+        } catch (NumberFormatException e) {
+            return 5L * 1024L * 1024L;
+        }
+    }
 }
