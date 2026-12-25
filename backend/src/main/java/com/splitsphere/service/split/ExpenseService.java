@@ -112,69 +112,69 @@ public class ExpenseService {
     }
 
     /**
-     * Retrieves one active expense with all participant allocations.
-     */
-    public ExpenseDtos.ExpenseListItem getExpense(
-            int householdId,
-            int expenseId,
-            int actorId
-    ) throws SQLException {
+ * Retrieves one active expense for a household,
+ * including its participant allocations.
+ */
+public ExpenseDtos.ExpenseListItem getExpense(
+        int householdId,
+        int expenseId,
+        int actorId
+) throws SQLException {
 
-        try (Connection conn = DBConnection.getConnection()) {
+    try (Connection conn = DBConnection.getConnection()) {
 
-            // Only active household members can view expenses.
-            validateActiveMember(conn, householdId, actorId);
+        // Only active household members can view expenses.
+        validateActiveMember(conn, householdId, actorId);
 
-            Expense expense = expenseDao.findById(
-                    conn,
-                    householdId,
-                    expenseId
-            ).orElseThrow(() -> new NotFoundException(
-                    "expense",
-                    "EXPENSE_NOT_FOUND",
-                    "Expense not found in this household."
-            ));
+        Expense expense = expenseDao.findById(
+                conn,
+                householdId,
+                expenseId
+        ).orElseThrow(() -> new NotFoundException(
+                "expense",
+                "EXPENSE_NOT_FOUND",
+                "Expense not found in this household."
+        ));
 
-            List<ExpenseSplit> splits =
-                    expenseDao.findSplitsByExpenseId(
-                            conn,
-                            expense.getExpenseId()
-                    );
-
-            List<ExpenseDtos.SplitResponse> splitResponses =
-                    new ArrayList<>();
-
-            for (ExpenseSplit split : splits) {
-
-                splitResponses.add(
-                        new ExpenseDtos.SplitResponse(
-                                split.getUserId(),
-                                split.getUserName(),
-                                split.getInputValue(),
-                                split.getShareAmount(),
-                                split.getSettlementFlag()
-                        )
+        List<ExpenseSplit> splits =
+                expenseDao.findSplitsByExpenseId(
+                        conn,
+                        expense.getExpenseId()
                 );
-            }
 
-            ExpenseDtos.ExpenseListItem item =
-                    new ExpenseDtos.ExpenseListItem();
+        List<ExpenseDtos.SplitResponse> splitResponses =
+                new ArrayList<>();
 
-            item.expenseId = expense.getExpenseId();
-            item.description = expense.getDescription();
-            item.category = expense.getCategory();
-            item.totalAmount = expense.getTotalAmount();
-            item.paidBy = expense.getPaidBy();
-            item.splitModule = expense.getSplitModule();
-            item.splitMethod = expense.getSplitMethod();
-            item.expenseDate = expense.getExpenseDate().toString();
-            item.notes = expense.getNotes();
-            item.splits = splitResponses;
+        for (ExpenseSplit split : splits) {
 
-            return item;
+            splitResponses.add(
+                    new ExpenseDtos.SplitResponse(
+                            split.getUserId(),
+                            split.getUserName(),
+                            split.getInputValue(),
+                            split.getShareAmount(),
+                            split.getSettlementFlag()
+                    )
+            );
         }
-    }
 
+        ExpenseDtos.ExpenseListItem item =
+                new ExpenseDtos.ExpenseListItem();
+
+        item.expenseId = expense.getExpenseId();
+        item.description = expense.getDescription();
+        item.category = expense.getCategory();
+        item.totalAmount = expense.getTotalAmount();
+        item.paidBy = expense.getPaidBy();
+        item.splitModule = expense.getSplitModule();
+        item.splitMethod = expense.getSplitMethod();
+        item.expenseDate = expense.getExpenseDate().toString();
+        item.notes = expense.getNotes();
+        item.splits = splitResponses;
+
+        return item;
+    }
+}
 
     /**
      * Previews a standard M2 split without saving anything.
@@ -337,6 +337,296 @@ public class ExpenseService {
                     method,
                     request.totalAmount,
                     splitResponses
+            );
+
+        } catch (SQLException | RuntimeException e) {
+
+            DBConnection.rollbackQuietly(conn);
+            throw e;
+
+        } finally {
+
+            DBConnection.restoreAutoCommitQuietly(conn);
+
+            if (conn != null) {
+                try {
+                    conn.close();
+                } catch (SQLException ignored) {
+                    // Connection pool handles cleanup.
+                }
+            }
+        }
+    }
+
+
+    /**
+     * Updates a regular expense and its participant allocations.
+     * Only the original creator can edit it.
+     */
+    public ExpenseDtos.CreateExpenseResponse updateExpense(
+            int householdId,
+            int expenseId,
+            int actorId,
+            ExpenseDtos.UpdateExpenseRequest request
+    ) throws SQLException {
+
+        ExpenseDtos.CreateExpenseRequest createRequest =
+                new ExpenseDtos.CreateExpenseRequest();
+
+        if (request != null) {
+            createRequest.description = request.description;
+            createRequest.category = request.category;
+            createRequest.totalAmount = request.totalAmount;
+            createRequest.paidBy = request.paidBy;
+            createRequest.expenseDate = request.expenseDate;
+            createRequest.splitMethod = request.splitMethod;
+            createRequest.notes = request.notes;
+            createRequest.participants = request.participants;
+        }
+
+        validateRequest(createRequest);
+
+        Connection conn = null;
+
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            validateActiveMember(conn, householdId, actorId);
+
+            Expense existing = expenseDao.findById(
+                    conn, householdId, expenseId
+            ).orElseThrow(() -> new NotFoundException(
+                    "expense",
+                    "EXPENSE_NOT_FOUND",
+                    "Expense not found in this household."
+            ));
+
+            if (existing.getCreatedBy() != actorId) {
+                throw new ValidationException(
+                        "expense",
+                        "EXPENSE_EDIT_FORBIDDEN",
+                        "Only the expense creator can edit this expense."
+                );
+            }
+
+            if (!Expense.TYPE_REGULAR.equals(existing.getExpenseType())) {
+                throw new ValidationException(
+                        "expense",
+                        "EXPENSE_TYPE_NOT_EDITABLE",
+                        "Only regular expenses can be edited."
+                );
+            }
+
+            if (expenseDao.hasSettlementAllocations(conn, expenseId)) {
+                throw new ValidationException(
+                        "expense",
+                        "EXPENSE_HAS_SETTLEMENTS",
+                        "This expense cannot be edited because settlement records already reference its splits."
+                );
+            }
+
+            validateActiveMember(conn, householdId, request.paidBy);
+
+            List<HouseholdMember> participants =
+                    validateParticipants(conn, householdId, createRequest);
+
+            String method =
+                    request.splitMethod.trim().toUpperCase(Locale.ROOT);
+
+            List<BigDecimal> inputs = extractInputValues(createRequest);
+
+            List<BigDecimal> allocations = splitCalculator.calculate(
+                    method,
+                    request.totalAmount,
+                    inputs
+            );
+
+            Expense updated = new Expense();
+            updated.setExpenseId(expenseId);
+            updated.setHouseholdId(householdId);
+            updated.setPaidBy(request.paidBy);
+            updated.setDescription(request.description.trim());
+            updated.setCategory(
+                    request.category.trim().toUpperCase(Locale.ROOT)
+            );
+            updated.setTotalAmount(request.totalAmount);
+            updated.setSplitMethod(method);
+            updated.setExpenseDate(
+                    Date.valueOf(parseExpenseDate(request.expenseDate))
+            );
+            updated.setNotes(normalizeNotes(request.notes));
+
+            if (!expenseDao.updateExpense(conn, updated)) {
+                throw new NotFoundException(
+                        "expense",
+                        "EXPENSE_NOT_FOUND",
+                        "Expense could not be updated."
+                );
+            }
+
+            expenseDao.deleteSplitsByExpenseId(conn, expenseId);
+
+            List<ExpenseDtos.SplitResponse> splitResponses =
+                    new ArrayList<>();
+
+            for (int i = 0; i < participants.size(); i++) {
+
+                HouseholdMember participant = participants.get(i);
+
+                BigDecimal inputValue =
+                        createRequest.participants.get(i).inputValue;
+
+                BigDecimal shareAmount = allocations.get(i);
+
+                String settlementFlag =
+                        participant.getUserId() == request.paidBy
+                                ? ExpenseSplit.SETTLEMENT_SELF_PAID
+                                : ExpenseSplit.SETTLEMENT_UNSETTLED;
+
+                ExpenseSplit split = new ExpenseSplit();
+                split.setExpenseId(expenseId);
+                split.setUserId(participant.getUserId());
+                split.setInputValue(inputValue);
+                split.setShareAmount(shareAmount);
+                split.setSettlementFlag(settlementFlag);
+
+                expenseDao.insertSplit(conn, split);
+
+                splitResponses.add(
+                        new ExpenseDtos.SplitResponse(
+                                participant.getUserId(),
+                                participant.getFullName(),
+                                inputValue,
+                                shareAmount,
+                                settlementFlag
+                        )
+                );
+            }
+
+            ExpenseDtos.CreateExpenseResponse response =
+                    new ExpenseDtos.CreateExpenseResponse(
+                            expenseId,
+                            Expense.MODULE_M2_STANDARD,
+                            method,
+                            request.totalAmount,
+                            splitResponses
+                    );
+
+            ActivityLog log = new ActivityLog(
+                    householdId,
+                    actorId,
+                    "EXPENSE",
+                    expenseId,
+                    "EXPENSE_UPDATED",
+                    "Updated expense: " + request.description.trim(),
+                    JsonUtil.toJson(existing),
+                    JsonUtil.toJson(response)
+            );
+
+            activityLogDao.insert(conn, log);
+
+            conn.commit();
+
+            return response;
+
+        } catch (SQLException | RuntimeException e) {
+
+            DBConnection.rollbackQuietly(conn);
+            throw e;
+
+        } finally {
+
+            DBConnection.restoreAutoCommitQuietly(conn);
+
+            if (conn != null) {
+                try {
+                    conn.close();
+                } catch (SQLException ignored) {
+                    // Connection pool handles cleanup.
+                }
+            }
+        }
+    }
+
+    /**
+     * Soft-deletes a regular expense.
+     * Only its original creator can delete it.
+     */
+    public ExpenseDtos.DeleteExpenseResponse deleteExpense(
+            int householdId,
+            int expenseId,
+            int actorId
+    ) throws SQLException {
+
+        Connection conn = null;
+
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            validateActiveMember(conn, householdId, actorId);
+
+            Expense existing = expenseDao.findById(
+                    conn, householdId, expenseId
+            ).orElseThrow(() -> new NotFoundException(
+                    "expense",
+                    "EXPENSE_NOT_FOUND",
+                    "Expense not found in this household."
+            ));
+
+            if (existing.getCreatedBy() != actorId) {
+                throw new ValidationException(
+                        "expense",
+                        "EXPENSE_DELETE_FORBIDDEN",
+                        "Only the expense creator can delete this expense."
+                );
+            }
+
+            if (!Expense.TYPE_REGULAR.equals(existing.getExpenseType())) {
+                throw new ValidationException(
+                        "expense",
+                        "EXPENSE_TYPE_NOT_DELETABLE",
+                        "Only regular expenses can be deleted."
+                );
+            }
+
+            if (expenseDao.hasSettlementAllocations(conn, expenseId)) {
+                throw new ValidationException(
+                        "expense",
+                        "EXPENSE_HAS_SETTLEMENTS",
+                        "This expense cannot be deleted because settlement records already reference its splits."
+                );
+            }
+
+            if (!expenseDao.softDelete(
+                    conn, householdId, expenseId, actorId)) {
+
+                throw new NotFoundException(
+                        "expense",
+                        "EXPENSE_NOT_FOUND",
+                        "Expense could not be deleted."
+                );
+            }
+
+            ActivityLog log = new ActivityLog(
+                    householdId,
+                    actorId,
+                    "EXPENSE",
+                    expenseId,
+                    "EXPENSE_DELETED",
+                    "Deleted expense: " + existing.getDescription(),
+                    JsonUtil.toJson(existing),
+                    null
+            );
+
+            activityLogDao.insert(conn, log);
+
+            conn.commit();
+
+            return new ExpenseDtos.DeleteExpenseResponse(
+                    expenseId,
+                    true
             );
 
         } catch (SQLException | RuntimeException e) {

@@ -105,6 +105,119 @@ public class ExpenseDao {
         }
     }
 
+
+    /**
+     * Checks whether any settlement allocation references this expense's splits.
+     * We check all statuses to preserve settlement history and foreign keys.
+     */
+    public boolean hasSettlementAllocations(
+            Connection conn,
+            int expenseId) throws SQLException {
+
+        String sql =
+                "SELECT COUNT(*) "
+              + "FROM settlement_allocations sa "
+              + "JOIN expense_splits es ON es.split_id = sa.split_id "
+              + "WHERE es.expense_id = ?";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, expenseId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
+    }
+
+    /**
+     * Updates the editable details of an existing expense.
+     * The caller manages the transaction.
+     */
+    public boolean updateExpense(
+            Connection conn,
+            Expense expense) throws SQLException {
+
+        String sql =
+                "UPDATE expenses SET "
+              + "paid_by = ?, description = ?, category = ?, "
+              + "total_amount = ?, split_method = ?, "
+              + "expense_date = ?, notes = ? "
+              + "WHERE expense_id = ? "
+              + "AND household_id = ? "
+              + "AND is_deleted = FALSE "
+              + "AND expense_type = 'REGULAR'";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, expense.getPaidBy());
+            ps.setString(2, expense.getDescription());
+            ps.setString(3, expense.getCategory());
+            ps.setBigDecimal(4, expense.getTotalAmount());
+            ps.setString(5, expense.getSplitMethod());
+            ps.setDate(6, expense.getExpenseDate());
+
+            if (expense.getNotes() == null) {
+                ps.setNull(7, Types.VARCHAR);
+            } else {
+                ps.setString(7, expense.getNotes());
+            }
+
+            ps.setInt(8, expense.getExpenseId());
+            ps.setInt(9, expense.getHouseholdId());
+
+            ps.executeUpdate();
+            return true;
+        }
+    }
+
+    /**
+     * Removes old split rows before inserting updated allocations.
+     * Call only after confirming no settlement allocations reference them.
+     */
+    public int deleteSplitsByExpenseId(
+            Connection conn,
+            int expenseId) throws SQLException {
+
+        String sql =
+                "DELETE FROM expense_splits WHERE expense_id = ?";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, expenseId);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * Soft-deletes an expense without physically removing its record.
+     */
+    public boolean softDelete(
+            Connection conn,
+            int householdId,
+            int expenseId,
+            int deletedBy) throws SQLException {
+
+        String sql =
+                "UPDATE expenses SET "
+              + "is_deleted = TRUE, "
+              + "deleted_at = CURRENT_TIMESTAMP, "
+              + "deleted_by = ? "
+              + "WHERE household_id = ? "
+              + "AND expense_id = ? "
+              + "AND is_deleted = FALSE "
+              + "AND expense_type = 'REGULAR'";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, deletedBy);
+            ps.setInt(2, householdId);
+            ps.setInt(3, expenseId);
+
+            return ps.executeUpdate() > 0;
+        }
+    }
+
     /**
      * Finds an active expense belonging to the specified household.
      */
@@ -261,4 +374,3 @@ public class ExpenseDao {
         return split;
     }
 }
-

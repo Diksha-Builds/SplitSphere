@@ -20,6 +20,17 @@ public final class ExpenseDtos {
         public List<ParticipantInput> participants;
     }
 
+    public static class UpdateExpenseRequest {
+        public String description;
+        public String category;
+        public BigDecimal totalAmount;
+        public Integer paidBy;
+        public String expenseDate;
+        public String splitMethod;
+        public String notes;
+        public List<ParticipantInput> participants;
+    }
+
     public static class ParticipantInput {
         public Integer userId;
         public BigDecimal inputValue;
@@ -88,7 +99,6 @@ public final class ExpenseDtos {
         }
     }
 
-    // Response containing a saved expense and its participant allocations.
     public static class ExpenseListItem {
         public int expenseId;
         public String description;
@@ -100,5 +110,15 @@ public final class ExpenseDtos {
         public String expenseDate;
         public String notes;
         public List<SplitResponse> splits;
+    }
+
+    public static class DeleteExpenseResponse {
+        public int expenseId;
+        public boolean deleted;
+
+        public DeleteExpenseResponse(int expenseId, boolean deleted) {
+            this.expenseId = expenseId;
+            this.deleted = deleted;
+        }
     }
 }
