@@ -29,17 +29,17 @@
         document.getElementById('dash-eyebrow').textContent = `${fmt.monthName(period.month).toUpperCase()} OVERVIEW`;
 
         try {
-            const [memRes, expRes, optRes, budRes] = await Promise.all([
+            const [memR, expR, optR, budR] = await Promise.allSettled([
                 api.listMembers(household.householdId),
                 api.listExpenses(household.householdId, { year: period.year, month: period.month }),
                 api.getOptimization(household.householdId),
                 api.getBudget(household.householdId, period.year, period.month)
             ]);
 
-            members = memRes.data || [];
-            const expenses = expRes.data || [];
-            const opt = optRes.data || { optimizedTransfers: [] };
-            const budget = budRes.data;
+            members = (memR.status === 'fulfilled' && memR.value && memR.value.data) || [];
+            const expenses = (expR.status === 'fulfilled' && expR.value && expR.value.data) || [];
+            const opt = (optR.status === 'fulfilled' && optR.value && optR.value.data) || { optimizedTransfers: [] };
+            const budget = (budR.status === 'fulfilled' && budR.value) ? budR.value.data : null;
 
             const totalPaise = expenses.reduce((sum, e) => sum + fmt.toPaise(e.totalAmount), 0);
             const totalSpent = fmt.fromPaise(totalPaise);

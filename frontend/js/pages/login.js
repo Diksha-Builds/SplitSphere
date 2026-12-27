@@ -89,7 +89,15 @@
                 window.location.href = 'onboarding.html';
             }
         } catch (err) {
-            alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(err.message)}</span></div>`;
+            const fieldMap = { email: 'err-email', password: 'err-password' };
+            if (Array.isArray(err.errors) && err.errors.length > 0) {
+                err.errors.forEach((fe) => {
+                    const targetId = fieldMap[fe.field];
+                    const el = targetId && document.getElementById(targetId);
+                    if (el) el.textContent = fe.message;
+                });
+            }
+            alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(err.message || 'Login failed.')}</span></div>`;
         } finally {
             submitBtn.disabled = false;
         }

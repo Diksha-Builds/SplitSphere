@@ -45,7 +45,13 @@
         let valid = true;
         if (fullName.length < 2) { setErr('err-name', 'Enter your full name (at least 2 characters).'); valid = false; }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setErr('err-email', 'Enter a valid email address.'); valid = false; }
-        if (password.length < 6) { setErr('err-password', 'Password must be at least 6 characters.'); valid = false; }
+        if (password.length < 8) {
+            setErr('err-password', 'Password must be at least 8 characters long.');
+            valid = false;
+        } else if (!/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+            setErr('err-password', 'Password must contain at least one letter and one digit.');
+            valid = false;
+        }
         if (confirm !== password) { setErr('err-confirm', 'Passwords do not match.'); valid = false; }
         if (!valid) return;
 
@@ -57,7 +63,14 @@
                 window.location.href = `login.html?registered=1&email=${encodeURIComponent(email)}`;
             }, 350);
         } catch (err) {
-            alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(err.message)}</span></div>`;
+            const fieldMap = { fullName: 'err-name', email: 'err-email', password: 'err-password' };
+            if (Array.isArray(err.errors) && err.errors.length > 0) {
+                err.errors.forEach((fe) => {
+                    const targetId = fieldMap[fe.field];
+                    if (targetId) setErr(targetId, fe.message);
+                });
+            }
+            alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(err.message || 'Registration failed.')}</span></div>`;
         } finally {
             submitBtn.disabled = false;
         }

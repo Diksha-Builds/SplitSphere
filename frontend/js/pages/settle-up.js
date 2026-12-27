@@ -26,7 +26,7 @@
     let openSplits = [];
     let optimization = null;
     let selectedMethod = 'UPI';
-    let sourceType = params.source === 'OPTIMIZED' ? 'OPTIMIZED' : 'MANUAL';
+    let sourceType = 'MANUAL';
     let allocState = []; // [{ splitId, description, role, maxAmount, amount, checked }]
     let attachedFile = null;
 
@@ -233,7 +233,7 @@
             recipientEl.value = String(params.payeeId);
         } else if (defaultOpt) {
             recipientEl.value = String(defaultOpt.toUserId);
-            sourceType = 'OPTIMIZED';
+            sourceType = 'MANUAL';
             document.getElementById('sum-source').textContent = sourceType;
         }
         if (params.amount) {
