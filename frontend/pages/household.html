@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Household — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+    <div class="app-shell" id="app-shell">
+        <main class="page-content" id="page-content">
+            <section class="page-header">
+                <div>
+                    <div class="page-eyebrow">Your shared home</div>
+                    <h1>Household</h1>
+                    <p class="page-subtitle" id="hh-subtitle">Manage your flatmates and see what everyone contributed.</p>
+                </div>
+                <div class="page-actions">
+                    <button type="button" class="btn btn-secondary hidden" id="hh-edit-btn"></button>
+                    <button type="button" class="btn btn-primary" id="hh-invite-top-btn"></button>
+                </div>
+            </section>
+
+            <section class="household-banner" id="hh-banner"></section>
+
+            <section class="grid-main-aside">
+                <div class="flex flex-col gap-5">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Flatmates</h2>
+                                <p class="card-subtitle" id="hh-members-subtitle">Members and their monthly contributions</p>
+                            </div>
+                        </div>
+                        <div id="hh-members-list"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Fair usage criteria</h2>
+                                <p class="card-subtitle">Custom metrics for Days Stayed and Custom Usage splits.</p>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-secondary" id="add-criterion-btn"></button>
+                        </div>
+                        <div id="hh-criteria-list"></div>
+                    </div>
+
+                    <div class="card hidden" id="hh-invitations-card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Active &amp; past invitations</h2>
+                                <p class="card-subtitle">Admin only — share invite codes or revoke unused ones.</p>
+                            </div>
+                        </div>
+                        <div id="hh-invitations-list"></div>
+                    </div>
+                </div>
+
+                <aside class="aside-stack">
+                    <div class="card">
+                        <span class="icon-tile mb-3" id="invite-card-icon"></span>
+                        <h3 class="card-title">Room for one more?</h3>
+                        <p class="text-sm text-muted mt-2" id="invite-card-copy">
+                            Invite a flatmate to join. An invite gives them access to shared expenses, balances, and household budget.
+                        </p>
+                        <div class="flex flex-col gap-2 mt-4">
+                            <button type="button" class="btn btn-secondary btn-block" id="hh-invite-side-btn"></button>
+                            <button type="button" class="btn btn-soft btn-block hidden" id="hh-add-email-btn"></button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3 class="card-title">Membership actions</h3>
+                        <p class="text-xs text-muted mt-1">To leave, settle all dues first. Admins must transfer their role if other members remain.</p>
+                        <button type="button" class="btn btn-danger btn-block mt-4" id="hh-leave-btn">Leave household</button>
+                    </div>
+                </aside>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/components/modal.js"></script>
+    <script src="../js/components/layout.js"></script>
+    <script src="../js/pages/household.js"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Set up household — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/auth.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+    <div class="auth-shell">
+        <aside class="auth-brand-panel">
+            <div class="brand-mark" style="padding:0;">
+                <span class="brand-logo" id="brand-logo"></span>
+                <span>SplitSphere</span>
+            </div>
+
+            <div class="auth-hero">
+                <span class="badge-eyebrow" style="background:#FFFFFF;align-self:flex-start;">Almost there</span>
+                <h1>Set up your shared home.</h1>
+                <p>Create a new household as Admin, or join your flatmates using an invite code.</p>
+                <div id="auth-illustration"></div>
+            </div>
+
+            <div class="auth-brand-footer">
+                <strong>SplitSphere</strong>
+                <button type="button" class="btn btn-sm btn-secondary" id="onboard-logout-btn">Log out</button>
+            </div>
+        </aside>
+
+        <main class="auth-form-panel">
+            <div class="auth-form-wrap">
+                <div class="auth-heading">
+                    <span class="badge-eyebrow" style="align-self:flex-start;">Household setup</span>
+                    <h2 id="onboard-greeting">Welcome!</h2>
+                    <p class="text-sm text-muted">Choose how you'd like to get started with SplitSphere.</p>
+                </div>
+
+                <div class="auth-card">
+                    <div class="segmented segmented-block" role="tablist">
+                        <button type="button" class="segmented-btn is-active" id="tab-create" role="tab">Create household</button>
+                        <button type="button" class="segmented-btn" id="tab-join" role="tab">Join with invite code</button>
+                    </div>
+
+                    <div id="onboard-alert"></div>
+
+                    <form id="create-hh-form" class="flex flex-col gap-4" novalidate>
+                        <div class="form-group">
+                            <label class="form-label" for="hh-name">Household name</label>
+                            <input class="form-control" id="hh-name" type="text" placeholder="e.g. Green Nest" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="hh-address">Address <span class="optional">(optional)</span></label>
+                            <input class="form-control" id="hh-address" type="text" placeholder="e.g. 42 Koregaon Park, Pune">
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-lg btn-block" id="create-hh-btn">Create household</button>
+                    </form>
+
+                    <form id="join-hh-form" class="flex flex-col gap-4 hidden" novalidate>
+                        <div class="form-group">
+                            <label class="form-label" for="hh-code">Invite code</label>
+                            <input class="form-control font-mono" id="hh-code" type="text" placeholder="e.g. GNEST-2026" style="text-transform:uppercase;" required>
+                            <span class="form-hint" id="demo-code-hint">Ask your household Admin for an active invite code. Demo code: <strong>GNEST-2026</strong></span>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-lg btn-block" id="join-hh-btn">Join household</button>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/pages/onboarding.js"></script>
+</body>
+</html>

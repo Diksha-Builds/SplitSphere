@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>History — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+    <div class="app-shell" id="app-shell">
+        <main class="page-content" id="page-content">
+            <section class="page-header">
+                <div>
+                    <div class="page-eyebrow">Household activity</div>
+                    <h1>History</h1>
+                    <p class="page-subtitle" id="history-subtitle">Browse monthly expenses, settlement payments, and the full audit trail.</p>
+                </div>
+                <div class="page-actions">
+                    <div class="segmented" id="history-mode-tabs">
+                        <button type="button" class="segmented-btn is-active" data-mode="transactions">Transactions</button>
+                        <button type="button" class="segmented-btn" data-mode="audit">Audit trail</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Transactions View (Matches Figma Page 9) -->
+            <section class="card" id="tx-section">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Transactions</h2>
+                        <p class="card-subtitle" id="tx-period-label">—</p>
+                    </div>
+                    <div class="tab-group" id="tx-filter-tabs">
+                        <button type="button" class="tab-btn is-active" data-filter="all">All activity</button>
+                        <button type="button" class="tab-btn" data-filter="expenses">Expenses</button>
+                        <button type="button" class="tab-btn" data-filter="payments">Payments</button>
+                    </div>
+                </div>
+                <div class="split-preview-bar mb-4" style="padding:0.55rem 0.9rem;">
+                    <span class="text-xs font-bold" id="tx-active-label">All activity</span>
+                    <span class="text-xs text-subtle" id="tx-count-label">—</span>
+                </div>
+                <div id="tx-body"></div>
+            </section>
+
+            <!-- M9 Audit Trail View -->
+            <section class="card hidden" id="audit-section">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Activity &amp; validation trail</h2>
+                        <p class="card-subtitle">Filter household actions by entity, member, date range, or keyword.</p>
+                    </div>
+                </div>
+                <div class="audit-filter-grid mb-4">
+                    <input class="form-control" id="audit-q" type="search" placeholder="Search activity…">
+                    <select class="form-control" id="audit-entity"></select>
+                    <select class="form-control" id="audit-actor"></select>
+                    <input class="form-control" id="audit-from" type="date" aria-label="From date" title="From date">
+                    <input class="form-control" id="audit-to" type="date" aria-label="To date" title="To date">
+                    <button type="button" class="btn btn-secondary" id="audit-reset-btn">Reset filters</button>
+                </div>
+                <div id="audit-body"></div>
+                <div id="audit-pagination"></div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/components/modal.js"></script>
+    <script src="../js/components/layout.js"></script>
+    <script src="../js/components/add-expense-modal.js"></script>
+    <script src="../js/components/expense-detail-modal.js"></script>
+    <script src="../js/pages/history.js"></script>
+</body>
+</html>

@@ -6,6 +6,6 @@
 
 window.SPLITSPHERE_CONFIG = Object.freeze({
     API_BASE_URL: '/splitsphere/api/v1',
-    USE_MOCK: true,
+    USE_MOCK: false,
     REQUEST_TIMEOUT_MS: 15000
 });

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+</head>
+<body>
+    <div class="app-shell" id="app-shell">
+        <main class="page-content" id="page-content">
+            <section class="page-header">
+                <div>
+                    <div class="page-eyebrow" id="dash-eyebrow">Overview</div>
+                    <h1 id="dash-greeting">Good morning</h1>
+                    <p class="page-subtitle" id="dash-subtitle">Here's what's happening with your shared expenses.</p>
+                </div>
+                <div class="page-actions">
+                    <a href="settle-up.html" class="btn btn-secondary" id="dash-settle-btn"></a>
+                    <button type="button" class="btn btn-primary" id="dash-add-expense-btn"></button>
+                </div>
+            </section>
+
+            <section class="kpi-grid" id="dash-kpis">
+                <div class="kpi-card"><div class="kpi-label">Loading…</div><div class="kpi-value">—</div></div>
+                <div class="kpi-card is-featured"><div class="kpi-label">Loading…</div><div class="kpi-value">—</div></div>
+                <div class="kpi-card"><div class="kpi-label">Loading…</div><div class="kpi-value">—</div></div>
+            </section>
+
+            <section class="grid-main-aside">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2 class="card-title">Recent transactions</h2>
+                            <p class="card-subtitle" id="dash-tx-subtitle">All shared expenses this month</p>
+                        </div>
+                        <a href="history.html" class="btn-link" id="dash-view-history">View history</a>
+                    </div>
+                    <div id="dash-transactions"></div>
+                </div>
+
+                <div class="aside-stack">
+                    <div class="card">
+                        <div class="card-header" style="margin-bottom:var(--space-4);">
+                            <h2 class="card-title">Pending settlements</h2>
+                            <span class="badge badge-lavender" id="dash-pending-badge">0 pending</span>
+                        </div>
+                        <div id="dash-pending-list"></div>
+                        <a href="settlements.html" class="btn btn-secondary btn-block mt-4" id="dash-view-settlements">View settlements</a>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="margin-bottom:var(--space-3);">
+                            <h2 class="card-title">Budget snapshot</h2>
+                            <span class="badge badge-lavender" id="dash-budget-badge">0% used</span>
+                        </div>
+                        <div id="dash-budget-body"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/components/modal.js"></script>
+    <script src="../js/components/layout.js"></script>
+    <script src="../js/components/add-expense-modal.js"></script>
+    <script src="../js/components/expense-detail-modal.js"></script>
+    <script src="../js/pages/dashboard.js"></script>
+</body>
+</html>

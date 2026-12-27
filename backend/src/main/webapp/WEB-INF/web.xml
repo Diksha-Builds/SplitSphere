@@ -13,7 +13,7 @@
         <welcome-file>index.html</welcome-file>
     </welcome-file-list>
 
-    <!-- Session configuration (HttpOnly cookie; SameSite configured in Tomcat context if needed) -->
+    <!-- Session configuration (SameSite=Lax configured in META-INF/context.xml for Tomcat 10.1) -->
     <session-config>
         <session-timeout>30</session-timeout>
         <cookie-config>
@@ -22,5 +22,22 @@
         <tracking-mode>COOKIE</tracking-mode>
     </session-config>
 
-    <!-- Phase 0 scaffold: No CORS filter (same-origin WAR). Servlets/Filters registered in Phases 1–5. -->
+    <!-- Explicit filter ordering (NO CORS filter — same-origin WAR deployment) -->
+    <filter>
+        <filter-name>AuthFilter</filter-name>
+        <filter-class>com.splitsphere.filter.AuthFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>AuthFilter</filter-name>
+        <url-pattern>/api/v1/*</url-pattern>
+    </filter-mapping>
+
+    <filter>
+        <filter-name>HouseholdAccessFilter</filter-name>
+        <filter-class>com.splitsphere.filter.HouseholdAccessFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>HouseholdAccessFilter</filter-name>
+        <url-pattern>/api/v1/households/*</url-pattern>
+    </filter-mapping>
 </web-app>

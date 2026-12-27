@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context>
+    <!-- Sets SameSite=Lax on JSESSIONID cookies for Apache Tomcat 10.1 -->
+    <CookieProcessor sameSiteCookies="lax" />
+</Context>
