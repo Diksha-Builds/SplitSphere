@@ -19,6 +19,8 @@ public final class InputValidator {
             Pattern.compile("^[0-9+\\-\\s]{7,20}$");
     private static final Pattern INVITE_CODE_PATTERN =
             Pattern.compile("^[A-Z0-9]{6,20}$");
+    private static final Pattern UPI_ID_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._\\-]{2,64}@[A-Za-z]{2,35}$");
 
     private InputValidator() {
     }
@@ -151,10 +153,47 @@ public final class InputValidator {
         }
     }
 
+    public static void validateProfileUpdate(String fullName, String email, String phone) {
+        validateProfileUpdate(fullName, email, phone, null);
+    }
+
+    public static void validateProfileUpdate(String fullName, String email, String phone, String upiId) {
+        List<FieldError> errors = new ArrayList<>();
+        checkFullName(fullName, errors);
+        checkEmail(email, errors);
+        checkPhone(phone, errors);
+        checkUpiId(upiId, errors);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+    }
+
+    public static String validateUpiId(String upiId) {
+        List<FieldError> errors = new ArrayList<>();
+        checkUpiId(upiId, errors);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        return trimOrNull(upiId);
+    }
+
+    private static void checkUpiId(String upiId, List<FieldError> errors) {
+        String trimmed = trimOrNull(upiId);
+        if (trimmed == null) {
+            errors.add(new FieldError("upiId", "REQUIRED",
+                    "UPI ID is required (for example: name@okaxis)."));
+            return;
+        }
+        if (trimmed.length() > 100 || !UPI_ID_PATTERN.matcher(trimmed).matches()) {
+            errors.add(new FieldError("upiId", "INVALID_UPI_ID",
+                    "Please enter a valid UPI ID (for example: name@okaxis)."));
+        }
+    }
+
     private static void checkPassword(String password, List<FieldError> errors) {
         if (password == null || password.length() < 8) {
             errors.add(new FieldError("password", "WEAK_PASSWORD",
-                    "Password must be at least 8 characters long."));
+                    "Password must be at least 8 characters long and include at least one letter and one digit."));
             return;
         }
         boolean hasLetter = password.chars().anyMatch(Character::isLetter);

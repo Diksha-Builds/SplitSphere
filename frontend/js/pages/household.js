@@ -211,7 +211,9 @@
                 api.listFairnessCriteria(household.householdId)
             ]);
             household = hhRes.data;
-            members = memRes.data || [];
+            const allMembers = memRes.data || [];
+            members = allMembers.filter((m) => m.status === 'ACTIVE');
+            const pastMembers = allMembers.filter((m) => m.status !== 'ACTIVE');
             const expenses = expRes.data || [];
             const criteria = crRes.data || [];
             const isAdmin = household.myRole === 'ADMIN';
@@ -224,6 +226,14 @@
             document.getElementById('hh-invite-top-btn').classList.toggle('hidden', !isAdmin);
             document.getElementById('hh-invite-side-btn').classList.toggle('hidden', !isAdmin);
             document.getElementById('hh-invitations-card').classList.toggle('hidden', !isAdmin);
+            const leaveBtn = document.getElementById('hh-leave-btn');
+            const memNote = document.getElementById('hh-membership-note');
+            if (leaveBtn) leaveBtn.classList.toggle('hidden', !isAdmin);
+            if (memNote) {
+                memNote.textContent = isAdmin
+                    ? 'As Admin, you can remove eligible members once their dues are cleared. To archive and leave, all other members must be removed or you must transfer the Admin role first.'
+                    : 'Only the household Admin can remove members once all dues are cleared. Contact your Admin when you move out.';
+            }
             if (!isAdmin) {
                 document.getElementById('invite-card-copy').textContent = `Ask your household Admin to generate an invite code or add a new flatmate to ${household.householdName}.`;
             }
@@ -250,27 +260,44 @@
                 paidPaise.set(e.paidBy, (paidPaise.get(e.paidBy) || 0) + fmt.toPaise(e.totalAmount));
             });
 
-            document.getElementById('hh-members-subtitle').textContent = `Members and their ${fmt.monthName(period.month)} contributions`;
+            document.getElementById('hh-members-subtitle').textContent = `Active members, settlement status, and ${fmt.monthName(period.month)} contributions`;
             document.getElementById('hh-members-list').innerHTML = `
                 <div class="stack-list">
                     ${members.map((m) => {
                         const isMe = m.userId === session.userId;
                         const paid = fmt.fromPaise(paidPaise.get(m.userId) || 0);
                         const roleSub = `${m.role === 'ADMIN' ? 'Admin' : 'Member'}${isMe ? ' · you' : ''}`;
+                        const owes = Number(m.userOwes || 0);
+                        const owed = Number(m.owedToUser || 0);
+                        const pendingCnt = Number(m.pendingSettlementCount || 0);
+                        const settled = m.isSettled !== undefined ? Boolean(m.isSettled) : (owes === 0 && owed === 0 && pendingCnt === 0);
+
+                        let statusBadgeHtml = '';
+                        if (settled) {
+                            statusBadgeHtml = '<span class="badge badge-success">Cleared</span>';
+                        } else {
+                            const parts = [];
+                            if (owes > 0) parts.push(`<span class="badge badge-danger">Owes ${fmt.currency(owes)}</span>`);
+                            if (owed > 0) parts.push(`<span class="badge badge-warning">Owed ${fmt.currency(owed)}</span>`);
+                            if (pendingCnt > 0) parts.push(`<span class="badge badge-warning">${pendingCnt} pending</span>`);
+                            statusBadgeHtml = parts.join(' ');
+                        }
+
                         const adminActions = isAdmin && !isMe ? `
                             <div class="flex gap-2 mt-2 justify-end flex-wrap">
                                 <button type="button" class="btn btn-sm btn-soft" data-transfer-id="${m.userId}" data-name="${fmt.escapeHtml(m.fullName)}">Make Admin</button>
-                                <button type="button" class="btn btn-sm btn-danger" data-remove-id="${m.userId}" data-name="${fmt.escapeHtml(m.fullName)}">Remove</button>
+                                <button type="button" class="btn btn-sm btn-danger" data-remove-id="${m.userId}" data-name="${fmt.escapeHtml(m.fullName)}" data-settled="${settled}" data-owes="${owes}" data-owed="${owed}" data-pending="${pendingCnt}">Remove member</button>
                             </div>
                         ` : '';
                         return `
-                            <div class="stack-item" style="align-items:flex-start;">
+                            <div class="stack-item" style="align-items:flex-start;flex-wrap:wrap;">
                                 <div class="flex items-center gap-3 min-w-0">
                                     ${fmt.avatarHtml(m.userId, m.fullName, 'avatar-lg')}
                                     <div>
                                         <div class="flex items-center gap-2 flex-wrap">
-                                            <span class="font-bold">${fmt.escapeHtml(fmt.firstName(m.fullName))}</span>
+                                            <span class="font-bold">${fmt.escapeHtml(m.fullName)}</span>
                                             ${m.role === 'ADMIN' ? '<span class="badge badge-lavender">Admin</span>' : ''}
+                                            ${statusBadgeHtml}
                                         </div>
                                         <div class="text-xs text-subtle">${fmt.escapeHtml(roleSub)} · ${fmt.escapeHtml(m.email)}</div>
                                     </div>
@@ -285,6 +312,26 @@
                     }).join('')}
                 </div>
             `;
+
+            const pastCard = document.getElementById('hh-past-members-card');
+            const pastListEl = document.getElementById('hh-past-members-list');
+            if (pastCard && pastListEl) {
+                pastCard.classList.toggle('hidden', pastMembers.length === 0);
+                if (pastMembers.length) {
+                    pastListEl.innerHTML = `<div class="stack-list">${pastMembers.map((pm) => `
+                        <div class="stack-item">
+                            <div class="flex items-center gap-3">
+                                ${fmt.avatarHtml(pm.userId, pm.fullName, 'avatar-sm')}
+                                <div>
+                                    <div class="font-semibold text-sm">${fmt.escapeHtml(pm.fullName)}</div>
+                                    <div class="text-xs text-subtle">${fmt.escapeHtml(pm.email)} · ${pm.leftAt ? `Ended ${fmt.fullDate(pm.leftAt)}` : 'Former member'}</div>
+                                </div>
+                            </div>
+                            <span class="badge badge-neutral">${fmt.escapeHtml(pm.status)}</span>
+                        </div>
+                    `).join('')}</div>`;
+                }
+            }
 
             document.querySelectorAll('[data-transfer-id]').forEach((btn) => {
                 btn.addEventListener('click', async () => {
@@ -308,19 +355,34 @@
             document.querySelectorAll('[data-remove-id]').forEach((btn) => {
                 btn.addEventListener('click', async () => {
                     const targetId = Number(btn.dataset.removeId);
+                    const targetName = btn.dataset.name;
+                    const settled = btn.dataset.settled === 'true';
+                    const owes = Number(btn.dataset.owes || 0);
+                    const owed = Number(btn.dataset.owed || 0);
+                    const pendingCnt = Number(btn.dataset.pending || 0);
+
+                    if (!settled) {
+                        const details = [];
+                        if (owes > 0) details.push(`still owes ${fmt.currency(owes)}`);
+                        if (owed > 0) details.push(`is owed ${fmt.currency(owed)}`);
+                        if (pendingCnt > 0) details.push(`has ${pendingCnt} pending settlement(s)`);
+                        toast.warning(`Cannot remove ${fmt.firstName(targetName)} yet: ${details.join(' and ')}. Clear all dues first.`);
+                        return;
+                    }
+
                     const okC = await modal.confirm({
-                        title: `Remove ${fmt.firstName(btn.dataset.name)}?`,
-                        message: 'Members can only be removed once all their balances and pending payments are settled.',
+                        title: `Remove ${fmt.firstName(targetName)} from active household?`,
+                        message: `${targetName}'s dues are cleared. They will lose access to future expenses and active household operations, while keeping read-only access to historical records from their membership period.`,
                         confirmText: 'Remove member',
                         danger: true
                     });
                     if (!okC) return;
                     try {
                         await api.removeMember(household.householdId, targetId);
-                        toast.success(`${fmt.firstName(btn.dataset.name)} removed.`);
+                        toast.success(`${fmt.firstName(targetName)} has been removed. Historical records remain preserved.`);
                         await loadAll();
                     } catch (err) {
-                        toast.error(err.message);
+                        toast.error(fmt.formatErrorSummary(err));
                     }
                 });
             });

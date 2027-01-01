@@ -10,8 +10,10 @@
     <link rel="stylesheet" href="../css/layout.css">
     <link rel="stylesheet" href="../css/auth.css">
     <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
+    <button type="button" class="icon-btn auth-theme-toggle" id="auth-theme-toggle" aria-label="Toggle theme"></button>
     <div class="auth-shell">
         <aside class="auth-brand-panel">
             <div class="brand-mark" style="padding:0;">
@@ -20,7 +22,7 @@
             </div>
 
             <div class="auth-hero">
-                <span class="badge-eyebrow" style="background:#FFFFFF;align-self:flex-start;">The flatmate expense app</span>
+                <span class="badge-eyebrow" style="background:var(--color-surface);align-self:flex-start;">The flatmate expense app</span>
                 <h1>Good roommates.<br>Better splits.</h1>
                 <p>From rent to the last roll of paper towels, keep track of what you share and settle up without the awkwardness.</p>
                 <div id="auth-illustration"></div>

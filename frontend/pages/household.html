@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="../css/components.css">
     <link rel="stylesheet" href="../css/layout.css">
     <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
     <div class="app-shell" id="app-shell">
@@ -33,10 +34,20 @@
                         <div class="card-header">
                             <div>
                                 <h2 class="card-title">Flatmates</h2>
-                                <p class="card-subtitle" id="hh-members-subtitle">Members and their monthly contributions</p>
+                                <p class="card-subtitle" id="hh-members-subtitle">Active members, settlement status, and monthly contributions</p>
                             </div>
                         </div>
                         <div id="hh-members-list"></div>
+                    </div>
+
+                    <div class="card hidden" id="hh-past-members-card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Past members</h2>
+                                <p class="card-subtitle">Former flatmates keep read-only access to history from their membership period.</p>
+                            </div>
+                        </div>
+                        <div id="hh-past-members-list"></div>
                     </div>
 
                     <div class="card">
@@ -74,10 +85,10 @@
                         </div>
                     </div>
 
-                    <div class="card">
+                    <div class="card" id="hh-membership-card">
                         <h3 class="card-title">Membership actions</h3>
-                        <p class="text-xs text-muted mt-1">To leave, settle all dues first. Admins must transfer their role if other members remain.</p>
-                        <button type="button" class="btn btn-danger btn-block mt-4" id="hh-leave-btn">Leave household</button>
+                        <p class="text-xs text-muted mt-1" id="hh-membership-note">Only the household Admin can remove members once all dues are cleared. To archive the household, transfer Admin role or settle all balances as the sole member.</p>
+                        <button type="button" class="btn btn-danger btn-block mt-4 hidden" id="hh-leave-btn">Archive &amp; leave household</button>
                     </div>
                 </aside>
             </section>

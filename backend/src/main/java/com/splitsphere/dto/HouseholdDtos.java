@@ -65,10 +65,16 @@ public final class HouseholdDtos {
         public int userId;
         public String fullName;
         public String email;
+        public String upiId;
         public String role;
         public String status;
         public Timestamp joinedAt;
         public Timestamp leftAt;
+        public java.math.BigDecimal userOwes;
+        public java.math.BigDecimal owedToUser;
+        public java.math.BigDecimal netBalance;
+        public int pendingSettlementCount;
+        public boolean isSettled;
     }
 
     public static class MemberStatusResponse {

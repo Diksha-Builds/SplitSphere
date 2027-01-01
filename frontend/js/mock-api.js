@@ -501,12 +501,26 @@ window.SplitSphereMockApi = (function () {
                 };
             }
         }
+        const pastHouseholds = db.members
+            .filter((mm) => mm.userId === user.userId && mm.status !== 'ACTIVE')
+            .map((mm) => {
+                const hh = db.households.find((x) => x.householdId === mm.householdId);
+                return {
+                    householdId: mm.householdId,
+                    householdName: hh ? hh.householdName : 'Household',
+                    role: mm.role,
+                    status: mm.status,
+                    joinedAt: mm.joinedAt,
+                    leftAt: mm.leftAt
+                };
+            });
         return {
             userId: user.userId,
             fullName: user.fullName,
             email: user.email,
             phone: user.phone || '',
-            activeHousehold
+            activeHousehold,
+            pastHouseholds
         };
     }
 
@@ -976,7 +990,10 @@ window.SplitSphereMockApi = (function () {
 
             if (fullName.length < 2) return fail('Full name must be at least 2 characters.', 400);
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Please enter a valid email address.', 400);
-            if (password.length < 6) return fail('Password must be at least 6 characters.', 400);
+            const pwCheck = fmt.validatePassword(password);
+            if (!pwCheck.valid) {
+                return fail('Validation failed', 400, [{ field: 'password', code: 'WEAK_PASSWORD', message: pwCheck.message }]);
+            }
             if (db.users.some((u) => u.email.toLowerCase() === email)) {
                 return fail('An account with this email already exists.', 409, [{ field: 'email', code: 'DUPLICATE_EMAIL', message: 'Email already registered.' }]);
             }
@@ -1149,11 +1166,16 @@ window.SplitSphereMockApi = (function () {
             const ctx = requireMember(db, householdId);
             if (ctx.error) return ctx.error;
             const hId = ctx.household.householdId;
-            const activeOnly = !params || params.includeInactive !== 'true';
+            const obs = computeObligations(db, hId);
+            const activeOnly = Boolean(params && params.activeOnly === 'true');
             const list = db.members
                 .filter((m) => m.householdId === hId && (activeOnly ? m.status === 'ACTIVE' : true))
                 .map((m) => {
                     const u = getUserById(db, m.userId);
+                    const userOwesPaise = obs.openSplits.filter((s) => s.debtorUserId === m.userId).reduce((acc, s) => acc + toP(s.officialOutstanding), 0);
+                    const owedToUserPaise = obs.openSplits.filter((s) => s.creditorUserId === m.userId).reduce((acc, s) => acc + toP(s.officialOutstanding), 0);
+                    const pendingCnt = db.settlements.filter((s) => s.householdId === hId && (s.payerId === m.userId || s.payeeId === m.userId) && (s.status === 'AWAITING_PROOF' || s.status === 'PENDING')).length;
+                    const isSettled = m.status !== 'ACTIVE' || (userOwesPaise === 0 && owedToUserPaise === 0 && pendingCnt === 0);
                     return {
                         memberId: m.memberId,
                         userId: m.userId,
@@ -1162,10 +1184,15 @@ window.SplitSphereMockApi = (function () {
                         role: m.role,
                         status: m.status,
                         joinedAt: m.joinedAt,
-                        leftAt: m.leftAt
+                        leftAt: m.leftAt,
+                        userOwes: fromP(userOwesPaise),
+                        owedToUser: fromP(owedToUserPaise),
+                        netBalance: fromP(owedToUserPaise - userOwesPaise),
+                        pendingSettlementCount: pendingCnt,
+                        isSettled
                     };
                 });
-            list.sort((a, b) => (a.role === 'ADMIN' ? -1 : 1) - (b.role === 'ADMIN' ? -1 : 1) || a.fullName.localeCompare(b.fullName));
+            list.sort((a, b) => (a.status === 'ACTIVE' ? -1 : 1) - (b.status === 'ACTIVE' ? -1 : 1) || (a.role === 'ADMIN' ? -1 : 1) - (b.role === 'ADMIN' ? -1 : 1) || a.fullName.localeCompare(b.fullName));
             return ok(list);
         },
 
@@ -1204,8 +1231,16 @@ window.SplitSphereMockApi = (function () {
             const m = db.members.find((mm) => mm.householdId === ctx.household.householdId && mm.userId === targetId && mm.status === 'ACTIVE');
             if (!m) return fail('Active member not found.', 404);
             if (m.role === 'ADMIN') return fail('Cannot remove the household Admin. Transfer admin role first.', 409);
-            if (userHasUnsettledDuesOrPending(db, ctx.household.householdId, targetId)) {
-                return fail('Cannot remove member while they have unsettled dues or pending settlements.', 409, [
+            const obs = computeObligations(db, ctx.household.householdId);
+            const owesPaise = obs.openSplits.filter((s) => s.debtorUserId === targetId).reduce((acc, s) => acc + toP(s.officialOutstanding), 0);
+            const owedPaise = obs.openSplits.filter((s) => s.creditorUserId === targetId).reduce((acc, s) => acc + toP(s.officialOutstanding), 0);
+            const pendingCnt = db.settlements.filter((s) => s.householdId === ctx.household.householdId && (s.payerId === targetId || s.payeeId === targetId) && (s.status === 'AWAITING_PROOF' || s.status === 'PENDING')).length;
+            if (owesPaise > 0 || owedPaise > 0 || pendingCnt > 0) {
+                const reasons = [];
+                if (owesPaise > 0) reasons.push(`still owe ${fmt.currency(fromP(owesPaise))}`);
+                if (owedPaise > 0) reasons.push(`are owed ${fmt.currency(fromP(owedPaise))}`);
+                if (pendingCnt > 0) reasons.push(`have ${pendingCnt} pending settlement(s)`);
+                return fail(`Cannot remove ${userName(db, targetId)} while they ${reasons.join(' and ')}. All dues must be cleared before removal.`, 409, [
                     { field: 'userId', code: 'UNSETTLED_DUES', message: 'Settle all balances first.' }
                 ]);
             }

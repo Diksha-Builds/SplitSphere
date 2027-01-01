@@ -12,6 +12,18 @@
     document.getElementById('auth-illustration').innerHTML = icons.HOUSE_ILLUSTRATION;
     document.getElementById('submit-arrow').innerHTML = icons.get('arrowRight');
 
+    const themeBtn = document.getElementById('auth-theme-toggle');
+    if (themeBtn) {
+        const syncTheme = () => {
+            const isDark = storage.getTheme() === 'dark';
+            themeBtn.innerHTML = icons.get(isDark ? 'sun' : 'moon');
+            themeBtn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+            themeBtn.setAttribute('title', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+        };
+        syncTheme();
+        themeBtn.addEventListener('click', () => { storage.toggleTheme(); syncTheme(); });
+    }
+
     const demoBox = document.getElementById('demo-accounts-box');
     if (!api.isMock() && demoBox) demoBox.classList.add('hidden');
 
@@ -38,7 +50,12 @@
         emailInput.value = remembered.email || '';
     }
 
-    if (params.registered === '1') {
+    if (params.deleted === '1') {
+        alertEl.innerHTML = `<div class="alert alert-info">${icons.get('info')}<span>Your account has been deleted and all sessions were signed out. You can register again anytime.</span></div>`;
+    } else if (params.verified === '1') {
+        alertEl.innerHTML = `<div class="alert alert-success">${icons.get('checkCircle')}<span>Email verified! Please log in to continue.</span></div>`;
+        if (params.email) emailInput.value = params.email;
+    } else if (params.registered === '1') {
         alertEl.innerHTML = `<div class="alert alert-success">${icons.get('checkCircle')}<span>Account created! Please log in to continue.</span></div>`;
         if (params.email) emailInput.value = params.email;
     }
@@ -89,15 +106,18 @@
                 window.location.href = 'onboarding.html';
             }
         } catch (err) {
-            const fieldMap = { email: 'err-email', password: 'err-password' };
-            if (Array.isArray(err.errors) && err.errors.length > 0) {
-                err.errors.forEach((fe) => {
-                    const targetId = fieldMap[fe.field];
-                    const el = targetId && document.getElementById(targetId);
-                    if (el) el.textContent = fe.message;
-                });
+            const unverified = Array.isArray(err.errors) && err.errors.some((x) => x && x.code === 'EMAIL_NOT_VERIFIED');
+            if (unverified) {
+                const verifyHref = `verify-email.html?email=${encodeURIComponent(email)}`;
+                alertEl.innerHTML = `<div class="alert alert-warning">${icons.get('alert')}<span>${fmt.escapeHtml(err.message || 'Please verify your email before logging in.')} <a href="${verifyHref}" class="font-bold">Verify email now</a></span></div>`;
+                return;
             }
-            alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(err.message || 'Login failed.')}</span></div>`;
+            const mapped = fmt.applyFieldErrors(form, err, {
+                email: { inputId: 'login-email', errorId: 'err-email' },
+                password: { inputId: 'login-password', errorId: 'err-password' }
+            });
+            const summary = mapped ? (err.message || 'Please check your login details.') : fmt.formatErrorSummary(err);
+            alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(summary)}</span></div>`;
         } finally {
             submitBtn.disabled = false;
         }

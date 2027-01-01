@@ -10,8 +10,10 @@
     <link rel="stylesheet" href="../css/layout.css">
     <link rel="stylesheet" href="../css/auth.css">
     <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
+    <button type="button" class="icon-btn auth-theme-toggle" id="auth-theme-toggle" aria-label="Toggle theme"></button>
     <div class="auth-shell">
         <aside class="auth-brand-panel">
             <div class="brand-mark" style="padding:0;">
@@ -20,7 +22,7 @@
             </div>
 
             <div class="auth-hero">
-                <span class="badge-eyebrow" style="background:#FFFFFF;align-self:flex-start;">Almost there</span>
+                <span class="badge-eyebrow" style="background:var(--color-surface);align-self:flex-start;">Almost there</span>
                 <h1>Set up your shared home.</h1>
                 <p>Create a new household as Admin, or join your flatmates using an invite code.</p>
                 <div id="auth-illustration"></div>
@@ -63,11 +65,19 @@
                     <form id="join-hh-form" class="flex flex-col gap-4 hidden" novalidate>
                         <div class="form-group">
                             <label class="form-label" for="hh-code">Invite code</label>
-                            <input class="form-control font-mono" id="hh-code" type="text" placeholder="e.g. GNEST-2026" style="text-transform:uppercase;" required>
-                            <span class="form-hint" id="demo-code-hint">Ask your household Admin for an active invite code. Demo code: <strong>GNEST-2026</strong></span>
+                            <input class="form-control font-mono" id="hh-code" type="text" placeholder="Enter 8-character code" style="text-transform:uppercase;" required>
+                            <span class="form-hint" id="demo-code-hint">Ask your household Admin for an active invite code.</span>
                         </div>
                         <button type="submit" class="btn btn-primary btn-lg btn-block" id="join-hh-btn">Join household</button>
                     </form>
+                </div>
+
+                <div class="auth-card hidden" id="past-households-card">
+                    <div>
+                        <h3 class="card-title">Past households (read-only)</h3>
+                        <p class="text-xs text-muted mt-1">View historical expenses and settlements from before your membership ended.</p>
+                    </div>
+                    <div id="past-households-list" class="stack-list"></div>
                 </div>
             </div>
         </main>

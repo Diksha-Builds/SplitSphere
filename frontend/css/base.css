@@ -22,7 +22,9 @@ body {
     line-height: 1.5;
     color: var(--color-text);
     background-color: var(--color-bg);
+    cursor: default;
     -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 h1, h2, h3, h4, h5, p, ul, ol, dl, dd, figure {
@@ -60,6 +62,7 @@ h3 {
 a {
     color: var(--plum-900);
     text-decoration: none;
+    cursor: pointer;
 }
 
 a:hover {
@@ -74,6 +77,50 @@ img, svg {
 button, input, select, textarea {
     font: inherit;
     color: inherit;
+}
+
+/* Explicit cursor semantics (Phase 7):
+ * - Normal arrow everywhere on ordinary text & non-interactive content
+ * - Pointer hand on interactive links, buttons, selects, checkboxes, labels
+ * - Text caret ONLY inside editable text inputs and textareas
+ */
+button,
+select,
+summary,
+[role="button"],
+label[for],
+input[type="checkbox"],
+input[type="radio"],
+input[type="file"],
+.is-clickable,
+.chip,
+.tab-btn,
+.segmented-btn,
+.nav-item,
+.file-dropzone,
+.notif-item,
+.toggle-btn,
+.month-switcher-btn,
+.modal-close,
+.input-suffix-btn {
+    cursor: pointer;
+}
+
+input:not([type]),
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="tel"],
+input[type="url"],
+input[type="date"],
+textarea {
+    cursor: text;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
 }
 
 button {

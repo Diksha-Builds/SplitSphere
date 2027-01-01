@@ -1,7 +1,13 @@
 # ============================================================================
-# SplitSphere Backend Configuration Template (Phase 0)
-# Copy this file to `application.properties` in the same directory and fill in
-# your local credentials. NEVER commit `application.properties` to Git.
+# SplitSphere Backend Configuration Template
+# DO NOT put real credentials inside backend/src/main/resources/application.properties
+# or commit secrets to Git. Maven excludes application.properties from splitsphere.war.
+#
+# Recommended external deployment locations (loaded in priority order):
+#   1. JVM system property: -Dsplitsphere.config=C:/splitsphere-data/splitsphere.properties
+#   2. Environment variable: SPLITSPHERE_CONFIG=C:/splitsphere-data/splitsphere.properties
+#   3. Tomcat config file:   %CATALINA_HOME%/conf/splitsphere.properties
+#   4. Individual env vars:  DB_URL, DB_USERNAME, DB_PASSWORD, PROOF_STORAGE_DIR, ...
 # ============================================================================
 
 # MySQL 8 JDBC Configuration
@@ -22,3 +28,24 @@ proof.max.file.size.bytes=5242880
 # Invitation Defaults (M1)
 invitation.default.expiry.days=7
 invitation.code.length=8
+
+# Optional CORS Allowlist for Live Server / local frontend dev ONLY
+# Leave empty in production same-origin Tomcat deployment.
+# Example: cors.allowed.origins=http://localhost:5500,http://127.0.0.1:5500
+cors.allowed.origins=
+
+# Optional SMTP Email Verification (6-digit OTP on registration)
+# Leave these blank/commented to keep register and login working without OTP verification.
+# When smtp.host, smtp.username, and smtp.password are set, new accounts must verify via OTP.
+# (Before enabling on an existing DB, run: UPDATE users SET email_verified = TRUE;)
+#smtp.host=smtp.gmail.com
+#smtp.port=587
+#smtp.username=YOUR_EMAIL@gmail.com
+#smtp.password=YOUR_APP_PASSWORD
+#smtp.from=YOUR_EMAIL@gmail.com
+#smtp.auth=true
+#smtp.starttls.enable=true
+#smtp.ssl.enable=false
+#otp.expiry.minutes=10
+#otp.max.attempts=5
+#otp.resend.cooldown.seconds=60

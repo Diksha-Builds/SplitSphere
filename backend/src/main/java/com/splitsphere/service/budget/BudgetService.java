@@ -127,11 +127,11 @@ public class BudgetService {
         if (req == null || req.budgetAmount == null
                 || req.budgetAmount.compareTo(BigDecimal.ZERO) <= 0
                 || req.budgetAmount.scale() > 2
-                || req.budgetAmount.precision() > 10) {
+                || req.budgetAmount.compareTo(new BigDecimal("99999999.99")) > 0) {
             throw new ValidationException(
                     "budgetAmount",
                     "INVALID_BUDGET_AMOUNT",
-                    "Budget amount must be positive, have at most 2 decimal places and fit DECIMAL(10,2)."
+                    "Budget amount must be between ₹0.01 and ₹9,99,99,999.99 with at most 2 decimal places."
             );
         }
 
@@ -220,7 +220,7 @@ public class BudgetService {
             List<CategoryTotal> categoryBreakdown = new ArrayList<>();
             for (String cat : ALL_CATEGORIES) {
                 BigDecimal spent = categoryMap.getOrDefault(cat, ZERO);
-                categoryBreakdown.add(new CategoryTotal(cat, spent));
+                categoryBreakdown.add(new CategoryTotal(cat, categoryLabel(cat), spent));
             }
 
             YearMonth targetYm = YearMonth.of(year, month);
@@ -346,11 +346,27 @@ public class BudgetService {
         resp.remainingAmount = metrics.remainingAmount();
         resp.exceededAmount = metrics.exceededAmount();
         resp.utilizationPercent = metrics.utilizationPercent();
+        resp.hasBudget = budgetAmount != null;
         resp.isExceeded = metrics.exceeded();
         resp.exceededEventActive = budget != null && budget.isExceededEventActive();
         resp.lastExceededNotifiedAt = budget == null ? null : budget.getLastExceededNotifiedAt();
         resp.updatedBy = budget == null ? null : budget.getUpdatedBy();
         resp.updatedAt = budget == null ? null : budget.getUpdatedAt();
         return resp;
+    }
+
+    private String categoryLabel(String code) {
+        return switch (code) {
+            case "GROCERIES" -> "Groceries";
+            case "ELECTRICITY" -> "Electricity";
+            case "INTERNET" -> "Internet";
+            case "RENT" -> "Rent";
+            case "GAS" -> "Gas";
+            case "WATER" -> "Water";
+            case "CLEANING" -> "Supplies";
+            case "MAINTENANCE" -> "Maintenance";
+            case "OTHER" -> "Other";
+            default -> code;
+        };
     }
 }

@@ -32,7 +32,7 @@ window.SplitSphereApi = (function () {
             }
 
             const response = await fetch(`${config.API_BASE_URL}${path}`, {
-                credentials: 'same-origin',
+                credentials: config.IS_CROSS_ORIGIN ? 'include' : 'same-origin',
                 signal: controller.signal,
                 ...options,
                 headers
@@ -92,6 +92,9 @@ window.SplitSphereApi = (function () {
         logout: () => useMock()
             ? callMock('logout')
             : request('/auth/logout', { method: 'POST' }),
+        verifyEmail: (body) => request('/auth/verify-email', { method: 'POST', body: JSON.stringify(body) }),
+        resendOtp: (body) => request('/auth/resend-otp', { method: 'POST', body: JSON.stringify(body) }),
+        deleteAccount: (body) => request('/auth/delete-account', { method: 'POST', body: JSON.stringify(body) }),
         me: () => useMock()
             ? callMock('me')
             : request('/auth/me'),
@@ -237,17 +240,17 @@ window.SplitSphereApi = (function () {
             ? callMock('getHistory', householdId, params)
             : request(`/households/${householdId}/history${qs(params)}`),
 
-        // MOCK-ONLY helpers (NO backend endpoints in api-contract.md)
+        // Account Profile & Notification Preferences (Real backend endpoints!)
         isMock: useMock,
-        updateProfileMockOnly: (body) => useMock()
+        updateProfile: (body) => useMock()
             ? callMock('updateProfileMockOnly', body)
-            : Promise.reject(new Error('Profile update API is not defined in api-contract.md.')),
-        getPreferencesMockOnly: () => useMock()
+            : request('/auth/me', { method: 'PUT', body: JSON.stringify(body) }),
+        getPreferences: () => useMock()
             ? callMock('getPreferencesMockOnly')
-            : Promise.reject(new Error('Notification preferences API is not defined in api-contract.md.')),
-        updatePreferencesMockOnly: (body) => useMock()
+            : request('/auth/preferences'),
+        updatePreferences: (body) => useMock()
             ? callMock('updatePreferencesMockOnly', body)
-            : Promise.reject(new Error('Notification preferences API is not defined in api-contract.md.')),
+            : request('/auth/preferences', { method: 'PUT', body: JSON.stringify(body) }),
         resetDemoDataMockOnly: () => useMock()
             ? callMock('resetDemoDataMockOnly')
             : Promise.reject(new Error('Reset demo data is mock-only.'))

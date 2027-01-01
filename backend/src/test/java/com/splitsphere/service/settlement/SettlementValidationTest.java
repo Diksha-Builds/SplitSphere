@@ -33,26 +33,50 @@ class SettlementValidationTest {
     }
 
     @Test
-    void optimizedWithPairedOffsetsShouldPass() {
-        assertDoesNotThrow(() -> SettlementService.validateAllocationSums(
+    void optimizedSourceShouldFail() {
+        assertThrows(ValidationException.class, () -> SettlementService.validateAllocationSums(
                 "OPTIMIZED_SUGGESTION", bd("500.00"), bd("0.00"), bd("500.00"), bd("500.00")));
     }
 
     @Test
-    void optimizedWithDirectOnlyShouldPass() {
-        assertDoesNotThrow(() -> SettlementService.validateAllocationSums(
+    void optimizedWithDirectOnlyShouldFail() {
+        assertThrows(ValidationException.class, () -> SettlementService.validateAllocationSums(
                 "OPTIMIZED_SUGGESTION", bd("400.00"), bd("400.00"), bd("0.00"), bd("0.00")));
     }
 
     @Test
-    void optimizedWithMixedDirectAndPairedOffsetsShouldPass() {
-        assertDoesNotThrow(() -> SettlementService.validateAllocationSums(
+    void optimizedWithMixedDirectAndPairedOffsetsShouldFail() {
+        assertThrows(ValidationException.class, () -> SettlementService.validateAllocationSums(
                 "OPTIMIZED_SUGGESTION", bd("700.00"), bd("200.00"), bd("500.00"), bd("500.00")));
     }
 
     @Test
-    void optimizedWithUnbalancedOffsetsShouldFail() {
+    void manualWithSingleOffsetRoleShouldFail() {
         assertThrows(ValidationException.class, () -> SettlementService.validateAllocationSums(
-                "OPTIMIZED_SUGGESTION", bd("500.00"), bd("0.00"), bd("500.00"), bd("300.00")));
+                "MANUAL", bd("500.00"), bd("0.00"), bd("500.00"), bd("0.00")));
+    }
+
+    @Test
+    void onlyUpiAndCashAllowedForNewPayments() {
+        org.junit.jupiter.api.Assertions.assertEquals("UPI", SettlementService.validateNewPaymentMethod("upi"));
+        org.junit.jupiter.api.Assertions.assertEquals("CASH", SettlementService.validateNewPaymentMethod("CASH"));
+        assertThrows(ValidationException.class, () -> SettlementService.validateNewPaymentMethod("BANK_TRANSFER"));
+        assertThrows(ValidationException.class, () -> SettlementService.validateNewPaymentMethod("OTHER"));
+    }
+
+    @Test
+    void upiRequiresExactTwelveDigitUtrAndCashIsOptional() {
+        org.junit.jupiter.api.Assertions.assertEquals("123456789012",
+                SettlementService.validateUtr("UPI", " 123456789012 "));
+        assertThrows(ValidationException.class, () -> SettlementService.validateUtr("UPI", null));
+        assertThrows(ValidationException.class, () -> SettlementService.validateUtr("UPI", ""));
+        assertThrows(ValidationException.class, () -> SettlementService.validateUtr("UPI", "12345678901"));
+        assertThrows(ValidationException.class, () -> SettlementService.validateUtr("UPI", "1234567890123"));
+        assertThrows(ValidationException.class, () -> SettlementService.validateUtr("UPI", "UTR123456789"));
+
+        org.junit.jupiter.api.Assertions.assertNull(SettlementService.validateUtr("CASH", null));
+        org.junit.jupiter.api.Assertions.assertNull(SettlementService.validateUtr("CASH", "   "));
+        org.junit.jupiter.api.Assertions.assertEquals("handed over",
+                SettlementService.validateUtr("CASH", "handed over"));
     }
 }

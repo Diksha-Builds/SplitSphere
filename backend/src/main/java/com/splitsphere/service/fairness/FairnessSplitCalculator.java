@@ -58,11 +58,11 @@ public class FairnessSplitCalculator {
                         "Fairness input values cannot be negative."
                 );
             }
-            if (value.scale() > 4 || value.precision() > 10) {
+            if (value.scale() > 4 || value.compareTo(new BigDecimal("999999.9999")) > 0) {
                 throw new ValidationException(
                         "participants[" + i + "].inputValue",
                         "INVALID_INPUT_PRECISION",
-                        "Fairness input value must have at most 4 decimal places and fit DECIMAL(10,4)."
+                        "Fairness input value must be at most 999999.9999 with up to 4 decimal places."
                 );
             }
             if ("DAYS_STAYED".equals(method) && value.compareTo(new BigDecimal("366")) > 0) {

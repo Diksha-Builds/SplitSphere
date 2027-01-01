@@ -24,11 +24,24 @@ public class PaymentProofDao {
         }
     }
 
+    public boolean existsBySha256(Connection conn, String fileSha256) throws SQLException {
+        if (fileSha256 == null || fileSha256.isBlank()) {
+            return false;
+        }
+        String sql = "SELECT 1 FROM payment_proofs WHERE file_sha256 = ? LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, fileSha256);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public int insert(Connection conn, PaymentProof p) throws SQLException {
         String sql = "INSERT INTO payment_proofs "
                    + "(settlement_id, uploaded_by, version_no, original_filename, stored_filename, "
-                   + "relative_path, mime_type, file_size_bytes, review_status) "
-                   + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                   + "relative_path, mime_type, file_size_bytes, file_sha256, review_status) "
+                   + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, p.getSettlementId());
             ps.setInt(2, p.getUploadedBy());
@@ -38,7 +51,12 @@ public class PaymentProofDao {
             ps.setString(6, p.getRelativePath());
             ps.setString(7, p.getMimeType());
             ps.setLong(8, p.getFileSizeBytes());
-            ps.setString(9, p.getReviewStatus());
+            if (p.getFileSha256() == null) {
+                ps.setNull(9, Types.CHAR);
+            } else {
+                ps.setString(9, p.getFileSha256());
+            }
+            ps.setString(10, p.getReviewStatus());
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (keys.next()) {
@@ -51,7 +69,7 @@ public class PaymentProofDao {
 
     public List<PaymentProof> findBySettlementId(Connection conn, int settlementId) throws SQLException {
         String sql = "SELECT proof_id, settlement_id, uploaded_by, version_no, original_filename, "
-                   + "stored_filename, relative_path, mime_type, file_size_bytes, review_status, "
+                   + "stored_filename, relative_path, mime_type, file_size_bytes, file_sha256, review_status, "
                    + "reviewed_by, review_note, reviewed_at, uploaded_at "
                    + "FROM payment_proofs "
                    + "WHERE settlement_id = ? "
@@ -70,7 +88,7 @@ public class PaymentProofDao {
 
     public Optional<PaymentProof> findById(Connection conn, int proofId) throws SQLException {
         String sql = "SELECT proof_id, settlement_id, uploaded_by, version_no, original_filename, "
-                   + "stored_filename, relative_path, mime_type, file_size_bytes, review_status, "
+                   + "stored_filename, relative_path, mime_type, file_size_bytes, file_sha256, review_status, "
                    + "reviewed_by, review_note, reviewed_at, uploaded_at "
                    + "FROM payment_proofs WHERE proof_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -121,6 +139,7 @@ public class PaymentProofDao {
         p.setRelativePath(rs.getString("relative_path"));
         p.setMimeType(rs.getString("mime_type"));
         p.setFileSizeBytes(rs.getLong("file_size_bytes"));
+        p.setFileSha256(rs.getString("file_sha256"));
         p.setReviewStatus(rs.getString("review_status"));
         int reviewedBy = rs.getInt("reviewed_by");
         p.setReviewedBy(rs.wasNull() ? null : reviewedBy);

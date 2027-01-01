@@ -22,6 +22,7 @@ public class HouseholdMember {
     // Convenience fields populated by JOIN queries
     private String fullName;
     private String email;
+    private String upiId;
     private String householdName;
 
     public int getMemberId() { return memberId; }
@@ -50,6 +51,9 @@ public class HouseholdMember {
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+
+    public String getUpiId() { return upiId; }
+    public void setUpiId(String upiId) { this.upiId = upiId; }
 
     public String getHouseholdName() { return householdName; }
     public void setHouseholdName(String householdName) { this.householdName = householdName; }

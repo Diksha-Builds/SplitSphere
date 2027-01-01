@@ -1,9 +1,11 @@
 /* ============================================================================
- * SplitSphere — Design Tokens (Pastel Lavender Theme)
+ * SplitSphere — Design Tokens (Light & Dark Themes)
  * ============================================================================ */
 
 :root {
-    /* Pastel Lavender Palette */
+    color-scheme: light;
+
+    /* Pastel Lavender Palette (Light Mode) */
     --lav-50: #F8F5FC;
     --lav-100: #EDE5F7;
     --lav-200: #DCCBF0;
@@ -26,26 +28,50 @@
     /* Semantic Status Colors */
     --color-success: #2A6F4E;
     --color-success-soft: #E5F5EC;
+    --color-success-hover: #CBEBD8;
     --color-success-border: #C3E6D3;
     --color-warning: #8C5A16;
     --color-warning-soft: #FDF2DF;
     --color-warning-border: #F2D6A7;
     --color-danger: #9B3B52;
     --color-danger-soft: #FCE8EE;
+    --color-danger-hover: #F7D4DE;
     --color-danger-border: #F3C4D1;
     --color-info: var(--plum-900);
     --color-info-soft: var(--lav-100);
     --color-info-border: var(--lav-200);
 
-    /* Neutrals */
+    /* Neutrals & Surfaces */
     --color-bg: var(--lav-50);
     --color-surface: #FFFFFF;
+    --color-surface-elevated: #FFFFFF;
     --color-surface-muted: #F3EEF9;
+    --color-surface-input: var(--lav-50);
+    --color-surface-input-focus: #FFFFFF;
+    --color-topbar-bg: rgba(255, 255, 255, 0.92);
+    --color-icon-white-bg: rgba(255, 255, 255, 0.78);
+    --color-highlight-start: #DCCBF0;
+    --color-highlight-end: #EDE5F7;
+    --color-featured-end: #E7D9F6;
+    --color-auth-grad-start: #EDE5F7;
+    --color-auth-grad-end: #E9DEF7;
+    --color-overlay: rgba(81, 65, 108, 0.28);
     --color-border: #EAE2F4;
     --color-border-strong: var(--lav-200);
     --color-text: var(--plum-900);
     --color-text-muted: var(--plum-700);
     --color-text-subtle: var(--plum-500);
+    --color-text-on-accent: #FFFFFF;
+    --color-focus-ring: rgba(189, 165, 220, 0.35);
+
+    /* Charts */
+    --chart-track: #EDE5F7;
+    --chart-grid: #EAE2F4;
+    --chart-budget: #DCCBF0;
+    --chart-actual: #9278B5;
+    --chart-danger: #9B3B52;
+    --chart-axis: #8574A1;
+    --chart-label: #6B5A87;
 
     /* Typography */
     --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -89,4 +115,73 @@
     --sidebar-width: 268px;
     --topbar-height: 68px;
     --content-max: 1180px;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Dark Lavender-Slate Palette (High Contrast) */
+    --lav-50: #15121D;
+    --lav-100: #272136;
+    --lav-200: #39304E;
+    --lav-300: #8D74B5;
+    --lav-400: #A990D1;
+    --lav-500: #C2AFE2;
+    --plum-900: #F0EAF9;
+    --plum-700: #C9BDDD;
+    --plum-500: #A597BE;
+
+    /* Semantic Status Colors (Dark Mode) */
+    --color-success: #6FD6A0;
+    --color-success-soft: #173326;
+    --color-success-hover: #1E4433;
+    --color-success-border: #285C45;
+    --color-warning: #F2C06E;
+    --color-warning-soft: #362814;
+    --color-warning-border: #59411E;
+    --color-danger: #F28BA3;
+    --color-danger-soft: #3B1C27;
+    --color-danger-hover: #4F2333;
+    --color-danger-border: #6E2F44;
+    --color-info: #EFE9F8;
+    --color-info-soft: #272136;
+    --color-info-border: #3D3354;
+
+    /* Neutrals & Surfaces */
+    --color-bg: #13101B;
+    --color-surface: #1E1929;
+    --color-surface-elevated: #241F32;
+    --color-surface-muted: #282238;
+    --color-surface-input: #171321;
+    --color-surface-input-focus: #211B2E;
+    --color-topbar-bg: rgba(24, 20, 34, 0.92);
+    --color-icon-white-bg: rgba(255, 255, 255, 0.12);
+    --color-highlight-start: #32284A;
+    --color-highlight-end: #241D36;
+    --color-featured-end: #2A2240;
+    --color-auth-grad-start: #221C32;
+    --color-auth-grad-end: #191426;
+    --color-overlay: rgba(5, 3, 10, 0.62);
+    --color-border: #332B47;
+    --color-border-strong: #463B60;
+    --color-text: #F2ECFA;
+    --color-text-muted: #CBBFE0;
+    --color-text-subtle: #A89BC2;
+    --color-text-on-accent: #130F1C;
+    --color-focus-ring: rgba(169, 144, 209, 0.35);
+
+    /* Charts */
+    --chart-track: #2E2642;
+    --chart-grid: #352C4B;
+    --chart-budget: #524372;
+    --chart-actual: #A990D1;
+    --chart-danger: #F28BA3;
+    --chart-axis: #A89BC2;
+    --chart-label: #CBBFE0;
+
+    /* Elevation */
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.32);
+    --shadow-md: 0 8px 26px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.52);
 }

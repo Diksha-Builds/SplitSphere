@@ -26,11 +26,11 @@
         const r = 64;
         const circumference = 2 * Math.PI * r;
         const offset = circumference * (1 - clamped / 100);
-        const stroke = exceeded ? '#9B3B52' : '#9278B5';
+        const stroke = exceeded ? 'var(--chart-danger)' : 'var(--chart-actual)';
         return `
             <div class="donut-wrap">
                 <svg viewBox="0 0 168 168" width="168" height="168" aria-label="${clamped}% budget used">
-                    <circle cx="84" cy="84" r="${r}" fill="none" stroke="#EDE5F7" stroke-width="16"></circle>
+                    <circle cx="84" cy="84" r="${r}" fill="none" stroke="var(--chart-track)" stroke-width="16"></circle>
                     <circle cx="84" cy="84" r="${r}" fill="none" stroke="${stroke}" stroke-width="16"
                         stroke-linecap="round"
                         stroke-dasharray="${circumference.toFixed(2)}"
@@ -64,8 +64,8 @@
             const y = padTop + chartH * (1 - f);
             const val = Math.round((maxVal * f) / 1000) * 1000;
             return `
-                <line x1="${padLeft}" y1="${y}" x2="${width - 16}" y2="${y}" stroke="#EAE2F4" stroke-dasharray="3 3"/>
-                <text x="${padLeft - 8}" y="${y + 4}" text-anchor="end" fill="#8574A1" font-size="11">${val === 0 ? '₹0' : `₹${val / 1000}k`}</text>
+                <line x1="${padLeft}" y1="${y}" x2="${width - 16}" y2="${y}" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                <text x="${padLeft - 8}" y="${y + 4}" text-anchor="end" fill="var(--chart-axis)" font-size="11">${val === 0 ? '₹0' : `₹${val / 1000}k`}</text>
             `;
         }).join('');
 
@@ -76,13 +76,13 @@
             const over = t.budgetAmount > 0 && t.totalSpent > t.budgetAmount;
             return `
                 <g>
-                    <rect x="${cx - barW - 3}" y="${padTop + chartH - bH}" width="${barW}" height="${bH}" rx="5" fill="#DCCBF0">
+                    <rect x="${cx - barW - 3}" y="${padTop + chartH - bH}" width="${barW}" height="${bH}" rx="5" fill="var(--chart-budget)">
                         <title>${t.label} Budget: ${fmt.currency(t.budgetAmount)}</title>
                     </rect>
-                    <rect x="${cx + 3}" y="${padTop + chartH - sH}" width="${barW}" height="${sH}" rx="5" fill="${over ? '#9B3B52' : '#9278B5'}">
+                    <rect x="${cx + 3}" y="${padTop + chartH - sH}" width="${barW}" height="${sH}" rx="5" fill="${over ? 'var(--chart-danger)' : 'var(--chart-actual)'}">
                         <title>${t.label} Spent: ${fmt.currency(t.totalSpent)}</title>
                     </rect>
-                    <text x="${cx}" y="${height - 14}" text-anchor="middle" fill="#6B5A87" font-size="12" font-weight="600">${fmt.escapeHtml(t.label)}</text>
+                    <text x="${cx}" y="${height - 14}" text-anchor="middle" fill="var(--chart-label)" font-size="12" font-weight="600">${fmt.escapeHtml(t.label)}</text>
                 </g>
             `;
         }).join('');
@@ -101,33 +101,37 @@
                 api.getBudgetCharts(household.householdId, period.year, period.month)
             ]);
             currentBudget = budRes.data;
+            const hasBudget = Boolean(currentBudget && (currentBudget.hasBudget === true || (currentBudget.budgetAmount !== null && currentBudget.budgetAmount !== undefined && Number(currentBudget.budgetAmount) > 0)));
+            const utilization = Number(currentBudget && currentBudget.utilizationPercent || 0);
+            const remaining = Number(currentBudget && currentBudget.remainingAmount || 0);
+            const exceeded = Number(currentBudget && currentBudget.exceededAmount || 0);
             const charts = chartRes.data;
 
             const alertBanner = document.getElementById('budget-alert-banner');
             if (currentBudget.isExceeded) {
-                alertBanner.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span><strong>Budget exceeded!</strong> ${fmt.monthName(period.month)} spending is ${fmt.currency(currentBudget.exceededAmount)} over the ${fmt.currency(currentBudget.budgetAmount)} limit.</span></div>`;
-            } else if (!currentBudget.hasBudget) {
+                alertBanner.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span><strong>Budget exceeded!</strong> ${fmt.monthName(period.month)} spending is ${fmt.currency(exceeded)} over the ${fmt.currency(currentBudget.budgetAmount)} limit.</span></div>`;
+            } else if (!hasBudget) {
                 alertBanner.innerHTML = `<div class="alert alert-info">${icons.get('info')}<span>No monthly budget is set for ${fmt.monthLabel(period.year, period.month)}. ${household.myRole === 'ADMIN' ? 'Click "Edit monthly limit" to set one.' : 'Ask your Admin to set a monthly limit.'}</span></div>`;
             } else {
                 alertBanner.innerHTML = '';
             }
 
-            const leftPct = currentBudget.hasBudget ? Math.max(0, 100 - currentBudget.utilizationPercent) : 0;
+            const leftPct = hasBudget ? Math.max(0, 100 - utilization) : 0;
             document.getElementById('budget-kpis').innerHTML = `
                 <div class="kpi-card">
                     <div class="kpi-top"><span class="kpi-label">Monthly limit</span><span class="icon-tile icon-tile-sm">${icons.get('calendar')}</span></div>
-                    <div class="kpi-value">${currentBudget.hasBudget ? fmt.currency(currentBudget.budgetAmount) : 'Not set'}</div>
+                    <div class="kpi-value">${hasBudget ? fmt.currency(currentBudget.budgetAmount) : 'Not set'}</div>
                     <div class="kpi-meta">${fmt.monthName(period.month)} household budget</div>
                 </div>
                 <div class="kpi-card is-featured">
                     <div class="kpi-top"><span class="kpi-label">Spent so far</span><span class="icon-tile icon-tile-sm icon-tile-white">${icons.get('wallet')}</span></div>
                     <div class="kpi-value">${fmt.currency(currentBudget.totalSpent)}</div>
-                    <div class="kpi-meta">${currentBudget.hasBudget ? `${currentBudget.utilizationPercent}% of your limit` : 'Total recorded expenses'}</div>
+                    <div class="kpi-meta">${hasBudget ? `${utilization}% of your limit` : 'Total recorded expenses'}</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-top"><span class="kpi-label">${currentBudget.isExceeded ? 'Over budget' : 'Left to spend'}</span><span class="icon-tile icon-tile-sm">${icons.get(currentBudget.isExceeded ? 'alert' : 'check')}</span></div>
-                    <div class="kpi-value ${currentBudget.isExceeded ? 'text-danger' : ''}">${fmt.currency(currentBudget.isExceeded ? currentBudget.exceededAmount : currentBudget.remainingAmount)}</div>
-                    <div class="kpi-meta">${currentBudget.hasBudget ? (currentBudget.isExceeded ? 'Above monthly limit' : `${leftPct}% of your limit`) : 'Set a limit to track remaining'}</div>
+                    <div class="kpi-value ${currentBudget.isExceeded ? 'text-danger' : ''}">${hasBudget ? fmt.currency(currentBudget.isExceeded ? exceeded : remaining) : '—'}</div>
+                    <div class="kpi-meta">${hasBudget ? (currentBudget.isExceeded ? 'Above monthly limit' : `${leftPct}% of your limit`) : 'Set a limit to track remaining'}</div>
                 </div>
             `;
 
@@ -136,13 +140,14 @@
             const totalSpent = Math.max(1, currentBudget.totalSpent);
             document.getElementById('budget-categories').innerHTML = cats.map((cat) => {
                 const meta = fmt.categoryMeta(cat.category);
+                const catLabel = cat.label || meta.label;
                 const pct = currentBudget.totalSpent > 0 ? Math.round((cat.amount / totalSpent) * 100) : 0;
                 return `
                     <div class="category-bar-item">
                         <div class="category-bar-row">
                             <div class="flex items-center gap-3">
                                 <span class="icon-tile icon-tile-sm">${icons.get(meta.icon)}</span>
-                                <span class="font-semibold text-sm">${fmt.escapeHtml(cat.label)}</span>
+                                <span class="font-semibold text-sm">${fmt.escapeHtml(catLabel)}</span>
                             </div>
                             <span class="font-bold text-sm tabular-nums ${cat.amount === 0 ? 'text-subtle' : ''}">${fmt.currency(cat.amount)}</span>
                         </div>
@@ -153,10 +158,10 @@
                 `;
             }).join('');
 
-            document.getElementById('budget-donut').innerHTML = renderDonut(currentBudget.utilizationPercent, currentBudget.isExceeded);
+            document.getElementById('budget-donut').innerHTML = renderDonut(utilization, currentBudget.isExceeded);
             document.getElementById('donut-footer-label').textContent = currentBudget.isExceeded ? 'Exceeded by' : 'Remaining budget';
-            document.getElementById('donut-footer-val').textContent = currentBudget.hasBudget
-                ? fmt.currency(currentBudget.isExceeded ? currentBudget.exceededAmount : currentBudget.remainingAmount)
+            document.getElementById('donut-footer-val').textContent = hasBudget
+                ? fmt.currency(currentBudget.isExceeded ? exceeded : remaining)
                 : '—';
             document.getElementById('donut-footer-val').className = `tabular-nums ${currentBudget.isExceeded ? 'text-danger' : ''}`;
 

@@ -48,7 +48,30 @@ window.SplitSphereLayout = (function () {
         el.textContent = fmt.monthLabel(p.year, p.month);
     }
 
-    async function init({ activePage, breadcrumb, showMonthSwitcher = true }) {
+    function themeIconName() {
+        return storage.getTheme() === 'dark' ? 'sun' : 'moon';
+    }
+
+    function themeLabel() {
+        return storage.getTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    }
+
+    function attachThemeToggle(btn) {
+        if (!btn) return;
+        const sync = () => {
+            btn.innerHTML = icons.get(themeIconName());
+            btn.setAttribute('aria-label', themeLabel());
+            btn.setAttribute('title', themeLabel());
+        };
+        sync();
+        btn.addEventListener('click', () => {
+            storage.toggleTheme();
+            sync();
+        });
+        window.addEventListener('ss-theme-change', sync);
+    }
+
+    async function init({ activePage, breadcrumb, showMonthSwitcher = true, allowHistorical = false }) {
         try {
             const meRes = await api.me();
             currentSession = meRes.data;
@@ -57,22 +80,43 @@ window.SplitSphereLayout = (function () {
             return null;
         }
 
-        if (!currentSession.activeHousehold) {
+        const params = fmt.getQueryParams();
+        const requestedHhId = Number(params.householdId || 0);
+        const pastList = Array.isArray(currentSession.pastHouseholds) ? currentSession.pastHouseholds : [];
+        const historicalMatch = allowHistorical && requestedHhId
+            ? pastList.find((p) => p.householdId === requestedHhId)
+            : null;
+        const isHistoricalView = Boolean(historicalMatch);
+
+        if (!currentSession.activeHousehold && !isHistoricalView) {
             window.location.href = 'onboarding.html';
             return null;
         }
 
+        const targetHhId = isHistoricalView
+            ? historicalMatch.householdId
+            : currentSession.activeHousehold.householdId;
+
         let hh = null;
         try {
-            const hhRes = await api.getHousehold(currentSession.activeHousehold.householdId);
+            const hhRes = await api.getHousehold(targetHhId);
             hh = hhRes.data;
         } catch (_err) {
-            hh = {
-                householdId: currentSession.activeHousehold.householdId,
-                householdName: currentSession.activeHousehold.householdName,
-                memberCount: 1,
-                myRole: currentSession.activeHousehold.role
-            };
+            hh = isHistoricalView
+                ? {
+                    householdId: historicalMatch.householdId,
+                    householdName: historicalMatch.householdName,
+                    memberCount: 0,
+                    myRole: historicalMatch.role,
+                    myStatus: historicalMatch.status,
+                    leftAt: historicalMatch.leftAt
+                }
+                : {
+                    householdId: currentSession.activeHousehold.householdId,
+                    householdName: currentSession.activeHousehold.householdName,
+                    memberCount: 1,
+                    myRole: currentSession.activeHousehold.role
+                };
         }
 
         const shell = document.getElementById('app-shell');
@@ -80,9 +124,18 @@ window.SplitSphereLayout = (function () {
         if (!shell || !mainContent) return currentSession;
 
         const period = storage.getPeriod();
-        const roleLabel = hh.myRole === 'ADMIN' ? 'Admin' : 'Member';
+        const roleLabel = isHistoricalView
+            ? `Former (${(historicalMatch.status || 'REMOVED').toLowerCase()})`
+            : (hh.myRole === 'ADMIN' ? 'Admin' : 'Member');
 
-        const navHtml = c.NAV_ITEMS.map((item) => {
+        const visibleNav = isHistoricalView
+            ? [
+                { id: 'history', label: 'Past History', href: `history.html?householdId=${targetHhId}&readonly=1`, icon: 'history' },
+                { id: 'onboarding', label: 'Join / Create Home', href: 'onboarding.html', icon: 'home' }
+            ]
+            : c.NAV_ITEMS;
+
+        const navHtml = visibleNav.map((item) => {
             const isActive = item.id === activePage;
             const badgeHtml = item.id === 'notifications-profile'
                 ? '<span id="nav-unread-badge" class="nav-pill hidden">0</span>'
@@ -99,32 +152,32 @@ window.SplitSphereLayout = (function () {
         const sidebarHtml = `
             <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
             <aside class="sidebar" id="app-sidebar" aria-label="Primary navigation">
-                <a href="dashboard.html" class="brand-mark">
+                <a href="${isHistoricalView ? 'onboarding.html' : 'dashboard.html'}" class="brand-mark">
                     <span class="brand-logo">${icons.get('logo')}</span>
                     <span>SplitSphere</span>
                 </a>
 
-                <a href="household.html" class="sidebar-household">
+                <a href="${isHistoricalView ? `history.html?householdId=${targetHhId}&readonly=1` : 'household.html'}" class="sidebar-household">
                     <span class="icon-tile icon-tile-sm">${icons.get('home')}</span>
                     <div class="flex-1 truncate">
                         <div class="sidebar-household-name truncate" id="sidebar-hh-name">${fmt.escapeHtml(hh.householdName)}</div>
-                        <div class="sidebar-household-meta" id="sidebar-hh-count">${hh.memberCount} ${hh.memberCount === 1 ? 'flatmate' : 'flatmates'}</div>
+                        <div class="sidebar-household-meta" id="sidebar-hh-count">${isHistoricalView ? 'Read-only history' : `${hh.memberCount} ${hh.memberCount === 1 ? 'flatmate' : 'flatmates'}`}</div>
                     </div>
                 </a>
 
                 <div class="flex-1 flex flex-col">
-                    <div class="sidebar-section-label">Workspace</div>
+                    <div class="sidebar-section-label">${isHistoricalView ? 'Archive' : 'Workspace'}</div>
                     <nav class="sidebar-nav">
                         ${navHtml}
                     </nav>
                 </div>
 
                 <div class="sidebar-footer">
-                    <a href="notifications-profile.html" class="user-menu-btn">
+                    <a href="${isHistoricalView ? 'onboarding.html' : 'notifications-profile.html'}" class="user-menu-btn">
                         ${fmt.avatarHtml(currentSession.userId, currentSession.fullName)}
                         <div class="flex-1 truncate">
                             <div class="text-sm font-bold truncate" id="sidebar-user-name">${fmt.escapeHtml(fmt.firstName(currentSession.fullName))}</div>
-                            <div class="text-xs text-subtle truncate">${fmt.escapeHtml(roleLabel)} · Personal account</div>
+                            <div class="text-xs text-subtle truncate">${fmt.escapeHtml(roleLabel)}</div>
                         </div>
                         <span class="text-subtle">${icons.get('chevronDown')}</span>
                     </a>
@@ -147,7 +200,7 @@ window.SplitSphereLayout = (function () {
                         ${icons.get('menu')}
                     </button>
                     <nav class="breadcrumb" aria-label="Breadcrumb">
-                        <a href="dashboard.html" class="inline-flex items-center gap-2 text-subtle">
+                        <a href="${isHistoricalView ? 'onboarding.html' : 'dashboard.html'}" class="inline-flex items-center gap-2 text-subtle">
                             ${icons.get('home')}
                             <span class="breadcrumb-home-label truncate">${fmt.escapeHtml(hh.householdName)}</span>
                         </a>
@@ -157,11 +210,15 @@ window.SplitSphereLayout = (function () {
                 </div>
                 <div class="topbar-right">
                     ${monthHtml}
+                    <button type="button" class="icon-btn" id="theme-toggle-btn" aria-label="${themeLabel()}" title="${themeLabel()}">
+                        ${icons.get(themeIconName())}
+                    </button>
+                    ${isHistoricalView ? '' : `
                     <a href="notifications-profile.html" class="icon-btn" aria-label="Notifications">
                         ${icons.get('bell')}
                         <span id="topbar-unread-badge" class="notif-dot-badge hidden">0</span>
-                    </a>
-                    <a href="notifications-profile.html" title="${fmt.escapeHtml(currentSession.fullName)}">
+                    </a>`}
+                    <a href="${isHistoricalView ? 'onboarding.html' : 'notifications-profile.html'}" title="${fmt.escapeHtml(currentSession.fullName)}">
                         ${fmt.avatarHtml(currentSession.userId, currentSession.fullName)}
                     </a>
                 </div>
@@ -176,6 +233,23 @@ window.SplitSphereLayout = (function () {
 
         shell.insertAdjacentHTML('afterbegin', sidebarHtml);
         shell.appendChild(mainWrap);
+
+        // Prompt existing users who have not yet saved a UPI ID
+        if (!isHistoricalView && !(currentSession.upiId && String(currentSession.upiId).trim())) {
+            const banner = document.createElement('div');
+            banner.id = 'upi-missing-banner';
+            banner.className = 'alert alert-warning';
+            banner.setAttribute('role', 'status');
+            if (activePage === 'notifications-profile') {
+                banner.innerHTML = `${icons.get('alert')}<span><strong>Action needed:</strong> Please add your UPI ID in Profile settings so flatmates can pay you via UPI.</span>`;
+            } else {
+                banner.innerHTML = `${icons.get('alert')}<span><strong>Action needed:</strong> Please add your UPI ID to your profile so flatmates can pay you via UPI. <a href="notifications-profile.html#prof-upi" class="font-bold">Add UPI ID</a></span>`;
+            }
+            mainContent.insertBefore(banner, mainContent.firstChild);
+        }
+
+        // Theme toggle
+        attachThemeToggle(document.getElementById('theme-toggle-btn'));
 
         // Mobile drawer toggle
         const sidebar = document.getElementById('app-sidebar');
@@ -208,8 +282,16 @@ window.SplitSphereLayout = (function () {
             });
         }
 
-        await refreshUnreadBadge();
-        return { session: currentSession, household: hh, period: storage.getPeriod() };
+        if (!isHistoricalView) {
+            await refreshUnreadBadge();
+        }
+        return {
+            session: currentSession,
+            household: hh,
+            period: storage.getPeriod(),
+            isHistoricalView,
+            historicalMembership: historicalMatch || null
+        };
     }
 
     function updateHouseholdInfo(hh) {
@@ -233,6 +315,7 @@ window.SplitSphereLayout = (function () {
         onPeriodChange,
         refreshUnreadBadge,
         updateHouseholdInfo,
-        updateUserName
+        updateUserName,
+        attachThemeToggle
     });
 })();

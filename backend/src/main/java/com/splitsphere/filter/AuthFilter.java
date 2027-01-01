@@ -50,6 +50,9 @@ public class AuthFilter implements Filter {
         if (!"POST".equalsIgnoreCase(method)) {
             return false;
         }
-        return "/api/v1/auth/register".equals(path) || "/api/v1/auth/login".equals(path);
+        return "/api/v1/auth/register".equals(path)
+                || "/api/v1/auth/login".equals(path)
+                || "/api/v1/auth/verify-email".equals(path)
+                || "/api/v1/auth/resend-otp".equals(path);
     }
 }

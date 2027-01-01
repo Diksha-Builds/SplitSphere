@@ -27,6 +27,7 @@ public final class ExpenseDtos {
         public Integer paidBy;
         public String expenseDate;
         public String splitMethod;
+        public Integer criterionId;
         public String notes;
         public List<ParticipantInput> participants;
     }
@@ -67,6 +68,7 @@ public final class ExpenseDtos {
         public String splitMethod;
         public BigDecimal totalAmount;
         public List<SplitResponse> splits;
+        public BudgetDtos.BudgetAlertSummary budgetStatus;
 
         public CreateExpenseResponse(
                 int expenseId,
@@ -101,16 +103,25 @@ public final class ExpenseDtos {
 
     public static class ExpenseListItem {
         public int expenseId;
+        public int householdId;
+        public String expenseType;
+        public Integer referenceExpenseId;
         public String description;
         public String category;
         public BigDecimal totalAmount;
         public int paidBy;
         public String paidByName;
-        public String expenseType;
+        public int createdBy;
+        public String createdByName;
         public String splitModule;
         public String splitMethod;
+        public Integer criterionId;
+        public String criterionName;
+        public String unitLabel;
         public String expenseDate;
         public String notes;
+        public boolean isDeleted;
+        public java.sql.Timestamp createdAt;
         public List<SplitResponse> splits;
     }
 

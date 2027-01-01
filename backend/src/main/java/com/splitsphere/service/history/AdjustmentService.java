@@ -54,9 +54,10 @@ public class AdjustmentService {
      */
     public static void validateAdjustmentTotalAndShares(BigDecimal totalAmount, List<BigDecimal> shares) {
         if (totalAmount == null || totalAmount.compareTo(BigDecimal.ZERO) == 0
-                || totalAmount.scale() > 2 || totalAmount.precision() > 10) {
+                || totalAmount.scale() > 2
+                || totalAmount.abs().compareTo(new BigDecimal("99999999.99")) > 0) {
             throw new ValidationException("totalAmount", "INVALID_ADJUSTMENT_AMOUNT",
-                    "Adjustment amount must be non-zero (positive or negative), with at most 2 decimal places.");
+                    "Adjustment amount must be non-zero (between -₹9,99,99,999.99 and +₹9,99,99,999.99) with at most 2 decimal places.");
         }
         if (shares == null || shares.isEmpty()) {
             throw new ValidationException("participants", "PARTICIPANTS_REQUIRED",
@@ -65,9 +66,9 @@ public class AdjustmentService {
         BigDecimal sum = ZERO;
         for (int i = 0; i < shares.size(); i++) {
             BigDecimal share = shares.get(i);
-            if (share == null || share.scale() > 2 || share.precision() > 10) {
+            if (share == null || share.scale() > 2 || share.abs().compareTo(new BigDecimal("99999999.99")) > 0) {
                 throw new ValidationException("participants[" + i + "].shareAmount", "INVALID_SHARE_AMOUNT",
-                        "Each adjustment share must have at most 2 decimal places and fit DECIMAL(10,2).");
+                        "Each adjustment share must fit DECIMAL(10,2) with at most 2 decimal places.");
             }
             sum = sum.add(share);
         }
@@ -267,41 +268,66 @@ public class AdjustmentService {
      */
     public HistoryDtos.ExpenseDetailResponse getExpenseDetail(
             int householdId, int expenseId, int actorId) throws SQLException {
+        return getExpenseDetail(householdId, expenseId, actorId, (List<HouseholdMemberDao.MembershipPeriod>) null);
+    }
+
+    public HistoryDtos.ExpenseDetailResponse getExpenseDetail(
+            int householdId, int expenseId, int actorId,
+            List<HouseholdMemberDao.MembershipPeriod> historicalPeriods) throws SQLException {
+        boolean isHistoricalView = historicalPeriods != null;
         try (Connection conn = DBConnection.getConnection()) {
-            memberDao.findActiveByHouseholdAndUser(conn, householdId, actorId)
-                    .orElseThrow(() -> new ForbiddenException("NOT_HOUSEHOLD_MEMBER",
-                            "You are not an active member of this household."));
+            if (!isHistoricalView) {
+                memberDao.findActiveByHouseholdAndUser(conn, householdId, actorId)
+                        .orElseThrow(() -> new ForbiddenException("NOT_HOUSEHOLD_MEMBER",
+                                "You are not an active member of this household."));
+            }
 
             Expense expense = expenseDao.findById(conn, householdId, expenseId)
                     .orElseThrow(() -> new NotFoundException("expense", "EXPENSE_NOT_FOUND",
                             "Expense not found in this household."));
 
+            if (isHistoricalView && !ExpenseDao.isTimestampInPeriods(expense.getCreatedAt(), historicalPeriods)) {
+                throw new ForbiddenException("OUTSIDE_MEMBERSHIP_PERIOD",
+                        "Former members cannot view expenses created outside their membership period(s).");
+            }
+
+            return buildExpenseDetailResponse(conn, householdId, expenseId, actorId, expense, isHistoricalView, historicalPeriods);
+        }
+    }
+
+    public HistoryDtos.ExpenseDetailResponse getExpenseDetail(
+            int householdId, int expenseId, int actorId, java.sql.Timestamp historicalCutoff) throws SQLException {
+        boolean isHistoricalView = historicalCutoff != null;
+        List<HouseholdMemberDao.MembershipPeriod> periods = isHistoricalView
+                ? List.of(new HouseholdMemberDao.MembershipPeriod(new java.sql.Timestamp(0L), historicalCutoff))
+                : null;
+        return getExpenseDetail(householdId, expenseId, actorId, periods);
+    }
+
+    private HistoryDtos.ExpenseDetailResponse buildExpenseDetailResponse(
+            Connection conn,
+            int householdId,
+            int expenseId,
+            int actorId,
+            Expense expense,
+            boolean isHistoricalView,
+            List<HouseholdMemberDao.MembershipPeriod> historicalPeriods) throws SQLException {
             List<ExpenseSplit> splits = expenseDao.findSplitsByExpenseId(conn, expenseId);
             Map<Integer, SettlementDtos.SplitAllocationTotals> totalsMap =
                     allocationDao.findTotalsByExpenseId(conn, expenseId);
             boolean hasAllocations = expenseDao.hasSettlementAllocations(conn, expenseId);
-
-            List<HistoryDtos.SplitDetailResponse> splitDetails = new ArrayList<>(splits.size());
-            for (ExpenseSplit s : splits) {
-                SettlementDtos.SplitAllocationTotals totals = totalsMap.getOrDefault(
-                        s.getSplitId(), new SettlementDtos.SplitAllocationTotals(s.getSplitId(), ZERO, ZERO));
-                BigDecimal share = s.getShareAmount().setScale(2, RoundingMode.HALF_UP);
-                BigDecimal rem = share.subtract(totals.verifiedAllocated).setScale(2, RoundingMode.HALF_UP);
-
-                HistoryDtos.SplitDetailResponse sd = new HistoryDtos.SplitDetailResponse();
-                sd.splitId = s.getSplitId();
-                sd.userId = s.getUserId();
-                sd.fullName = s.getUserName();
-                sd.inputValue = s.getInputValue();
-                sd.shareAmount = share;
-                sd.settlementFlag = s.getSettlementFlag();
-                sd.verifiedAllocated = totals.verifiedAllocated;
-                sd.unverifiedAllocated = totals.unverifiedAllocated;
-                sd.remainingDue = s.getUserId() == expense.getPaidBy() ? ZERO : rem;
-                splitDetails.add(sd);
-            }
+            boolean hasActiveOrVerifiedAllocations = expenseDao.hasActiveOrVerifiedAllocations(conn, expenseId);
 
             List<Expense> adjRows = expenseDao.findAdjustmentsByReferenceId(conn, householdId, expenseId);
+            if (isHistoricalView) {
+                adjRows = adjRows.stream()
+                        .filter(a -> ExpenseDao.isTimestampInPeriods(a.getCreatedAt(), historicalPeriods))
+                        .toList();
+            }
+            boolean hasAdjustments = !adjRows.isEmpty();
+
+            // Net adjustments per participant for accurate remainingDue on split rows
+            java.util.Map<Integer, BigDecimal> adjByUser = new java.util.HashMap<>();
             List<HistoryDtos.AdjustmentSummary> adjustments = new ArrayList<>(adjRows.size());
             for (Expense adj : adjRows) {
                 HistoryDtos.AdjustmentSummary as = new HistoryDtos.AdjustmentSummary();
@@ -319,22 +345,59 @@ public class AdjustmentService {
                 List<ExpenseSplit> adjSplits = expenseDao.findSplitsByExpenseId(conn, adj.getExpenseId());
                 List<FairnessDtos.FairnessSplitResponse> adjSplitResp = new ArrayList<>(adjSplits.size());
                 for (ExpenseSplit sp : adjSplits) {
+                    BigDecimal share = sp.getShareAmount() == null ? ZERO : sp.getShareAmount().setScale(2, RoundingMode.HALF_UP);
+                    adjByUser.merge(sp.getUserId(), share, BigDecimal::add);
                     adjSplitResp.add(new FairnessDtos.FairnessSplitResponse(
                             sp.getSplitId(), sp.getUserId(), sp.getUserName(),
-                            sp.getInputValue(), sp.getShareAmount(), sp.getSettlementFlag()));
+                            sp.getInputValue(), share, sp.getSettlementFlag()));
                 }
                 as.splits = adjSplitResp;
                 adjustments.add(as);
             }
 
+            List<HistoryDtos.SplitDetailResponse> splitDetails = new ArrayList<>(splits.size());
+            for (ExpenseSplit s : splits) {
+                SettlementDtos.SplitAllocationTotals totals = totalsMap.getOrDefault(
+                        s.getSplitId(), new SettlementDtos.SplitAllocationTotals(s.getSplitId(), ZERO, ZERO));
+                BigDecimal share = s.getShareAmount().setScale(2, RoundingMode.HALF_UP);
+                BigDecimal effectiveShare = share.add(adjByUser.getOrDefault(s.getUserId(), ZERO)).setScale(2, RoundingMode.HALF_UP);
+                if (effectiveShare.compareTo(BigDecimal.ZERO) < 0) {
+                    effectiveShare = ZERO;
+                }
+                BigDecimal rem = effectiveShare.subtract(totals.verifiedAllocated).setScale(2, RoundingMode.HALF_UP);
+                if (rem.compareTo(BigDecimal.ZERO) < 0) {
+                    rem = ZERO;
+                }
+
+                HistoryDtos.SplitDetailResponse sd = new HistoryDtos.SplitDetailResponse();
+                sd.splitId = s.getSplitId();
+                sd.userId = s.getUserId();
+                sd.fullName = s.getUserName();
+                sd.inputValue = s.getInputValue();
+                sd.shareAmount = share;
+                sd.settlementFlag = s.getSettlementFlag();
+                sd.verifiedAllocated = totals.verifiedAllocated;
+                sd.unverifiedAllocated = totals.unverifiedAllocated;
+                sd.remainingDue = s.getUserId() == expense.getPaidBy() ? ZERO : rem;
+                splitDetails.add(sd);
+            }
+
             boolean isCreator = expense.getCreatedBy() == actorId;
             boolean isRegular = Expense.TYPE_REGULAR.equals(expense.getExpenseType());
-            boolean editable = isCreator && isRegular && !hasAllocations;
+            boolean editable = !isHistoricalView && isCreator && isRegular && !hasAllocations && !hasAdjustments;
+            boolean deletable = !isHistoricalView && isCreator && isRegular && !hasActiveOrVerifiedAllocations && !hasAdjustments;
+            boolean adjustable = !isHistoricalView && isCreator && isRegular && !expense.isDeleted();
             String lockReason = null;
-            if (!isRegular) {
+            if (isHistoricalView) {
+                lockReason = "Read-only historical record from your past membership period.";
+            } else if (!isRegular) {
                 lockReason = "Adjustment records cannot be edited or deleted directly.";
+            } else if (hasActiveOrVerifiedAllocations) {
+                lockReason = "Locked because active or verified payments reference this expense's splits.";
+            } else if (hasAdjustments) {
+                lockReason = "Locked because linked adjustment(s) exist. Cannot edit or delete this expense.";
             } else if (hasAllocations) {
-                lockReason = "Locked because settlement records reference this expense's splits.";
+                lockReason = "Cannot edit split rows referenced by past cancelled/rejected payment records. Soft-delete is still allowed.";
             } else if (!isCreator) {
                 lockReason = "Only the expense creator can edit or delete this expense.";
             }
@@ -343,7 +406,9 @@ public class AdjustmentService {
             resp.expenseId = expense.getExpenseId();
             resp.householdId = expense.getHouseholdId();
             resp.createdBy = expense.getCreatedBy();
+            resp.createdByName = expense.getCreatedByName();
             resp.paidBy = expense.getPaidBy();
+            resp.paidByName = expense.getPaidByName();
             resp.expenseType = expense.getExpenseType();
             resp.referenceExpenseId = expense.getReferenceExpenseId();
             resp.description = expense.getDescription();
@@ -352,18 +417,20 @@ public class AdjustmentService {
             resp.splitModule = expense.getSplitModule();
             resp.splitMethod = expense.getSplitMethod();
             resp.criterionId = expense.getCriterionId();
+            resp.criterionName = expense.getCriterionName();
+            resp.unitLabel = expense.getUnitLabel();
             resp.expenseDate = expense.getExpenseDate().toString();
             resp.notes = expense.getNotes();
             resp.isDeleted = expense.isDeleted();
             resp.createdAt = expense.getCreatedAt();
             resp.updatedAt = expense.getUpdatedAt();
             resp.canEdit = editable;
-            resp.canDelete = editable;
+            resp.canDelete = deletable;
+            resp.canAdjust = adjustable;
             resp.lockReason = lockReason;
             resp.splits = splitDetails;
             resp.adjustments = adjustments;
             return resp;
-        }
     }
 
     /**
@@ -380,17 +447,36 @@ public class AdjustmentService {
             boolean includeDeleted,
             int page,
             int size) throws SQLException {
+        return listExpensesFiltered(
+                householdId, actorId, year, month, category, splitModule, paidBy, includeDeleted,
+                (List<HouseholdMemberDao.MembershipPeriod>) null, page, size);
+    }
+
+    public List<ExpenseDtos.ExpenseListItem> listExpensesFiltered(
+            int householdId,
+            int actorId,
+            Integer year,
+            Integer month,
+            String category,
+            String splitModule,
+            Integer paidBy,
+            boolean includeDeleted,
+            List<HouseholdMemberDao.MembershipPeriod> historicalPeriods,
+            int page,
+            int size) throws SQLException {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
         int offset = (safePage - 1) * safeSize;
 
         try (Connection conn = DBConnection.getConnection()) {
-            memberDao.findActiveByHouseholdAndUser(conn, householdId, actorId)
-                    .orElseThrow(() -> new ForbiddenException("NOT_HOUSEHOLD_MEMBER",
-                            "You are not an active member of this household."));
+            if (historicalPeriods == null) {
+                memberDao.findActiveByHouseholdAndUser(conn, householdId, actorId)
+                        .orElseThrow(() -> new ForbiddenException("NOT_HOUSEHOLD_MEMBER",
+                                "You are not an active member of this household."));
+            }
 
             List<Expense> expenses = expenseDao.findByHouseholdFiltered(
-                    conn, householdId, year, month, category, splitModule, paidBy, includeDeleted, offset, safeSize);
+                    conn, householdId, year, month, category, splitModule, paidBy, includeDeleted, historicalPeriods, offset, safeSize);
             List<ExpenseDtos.ExpenseListItem> items = new ArrayList<>(expenses.size());
             for (Expense e : expenses) {
                 List<ExpenseSplit> splits = expenseDao.findSplitsByExpenseId(conn, e.getExpenseId());
@@ -399,24 +485,46 @@ public class AdjustmentService {
                     splitResp.add(new ExpenseDtos.SplitResponse(
                             s.getUserId(), s.getUserName(), s.getInputValue(), s.getShareAmount(), s.getSettlementFlag()));
                 }
-                ExpenseDtos.ExpenseListItem item = new ExpenseDtos.ExpenseListItem();
-                item.expenseId = e.getExpenseId();
-                item.description = e.getDescription();
-                item.category = e.getCategory();
-                item.totalAmount = e.getTotalAmount();
-                item.paidBy = e.getPaidBy();
-                item.paidByName = splitResp.stream()
-                        .filter(s -> s.userId == e.getPaidBy() && s.fullName != null)
-                        .map(s -> s.fullName)
-                        .findFirst()
-                        .orElse(null);
-                item.expenseType = e.getExpenseType();
-                item.splitModule = e.getSplitModule();
-                item.splitMethod = e.getSplitMethod();
-                item.expenseDate = e.getExpenseDate().toString();
-                item.notes = e.getNotes();
-                item.splits = splitResp;
-                items.add(item);
+                items.add(com.splitsphere.service.split.ExpenseService.toExpenseListItem(e, splitResp));
+            }
+            return items;
+        }
+    }
+
+    public List<ExpenseDtos.ExpenseListItem> listExpensesFiltered(
+            int householdId,
+            int actorId,
+            Integer year,
+            Integer month,
+            String category,
+            String splitModule,
+            Integer paidBy,
+            boolean includeDeleted,
+            java.sql.Timestamp historicalCutoff,
+            int page,
+            int size) throws SQLException {
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int offset = (safePage - 1) * safeSize;
+
+        try (Connection conn = DBConnection.getConnection()) {
+            if (historicalCutoff == null) {
+                memberDao.findActiveByHouseholdAndUser(conn, householdId, actorId)
+                        .orElseThrow(() -> new ForbiddenException("NOT_HOUSEHOLD_MEMBER",
+                                "You are not an active member of this household."));
+            }
+
+            List<Expense> expenses = expenseDao.findByHouseholdFiltered(
+                    conn, householdId, year, month, category, splitModule, paidBy, includeDeleted, historicalCutoff, offset, safeSize);
+            List<ExpenseDtos.ExpenseListItem> items = new ArrayList<>(expenses.size());
+            for (Expense e : expenses) {
+                List<ExpenseSplit> splits = expenseDao.findSplitsByExpenseId(conn, e.getExpenseId());
+                List<ExpenseDtos.SplitResponse> splitResp = new ArrayList<>(splits.size());
+                for (ExpenseSplit s : splits) {
+                    splitResp.add(new ExpenseDtos.SplitResponse(
+                            s.getUserId(), s.getUserName(), s.getInputValue(), s.getShareAmount(), s.getSettlementFlag()));
+                }
+                items.add(com.splitsphere.service.split.ExpenseService.toExpenseListItem(e, splitResp));
             }
             return items;
         }

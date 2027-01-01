@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="../css/components.css">
     <link rel="stylesheet" href="../css/layout.css">
     <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
     <div class="app-shell" id="app-shell">
@@ -47,7 +48,7 @@
                     <form class="card flex flex-col gap-4" id="profile-form" novalidate>
                         <div>
                             <h2 class="card-title">Profile settings</h2>
-                            <p class="card-subtitle">Your personal details <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px;">Mock-only</span></p>
+                            <p class="card-subtitle">Your personal details saved to your account.</p>
                         </div>
 
                         <div class="flex items-center gap-3">
@@ -63,31 +64,65 @@
                         <div class="form-group">
                             <label class="form-label" for="prof-name">Full name</label>
                             <input class="form-control" id="prof-name" type="text" required>
+                            <div class="form-error" id="err-prof-name"></div>
                         </div>
 
                         <div class="form-group">
                             <label class="form-label" for="prof-email">Email address</label>
                             <input class="form-control" id="prof-email" type="email" required>
+                            <div class="form-error" id="err-prof-email"></div>
                         </div>
 
                         <div class="form-group">
                             <label class="form-label" for="prof-phone">Phone number <span class="optional">(optional)</span></label>
                             <input class="form-control" id="prof-phone" type="tel">
+                            <div class="form-error" id="err-prof-phone"></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="prof-upi">UPI ID <span class="text-danger">*</span></label>
+                            <input class="form-control font-mono" id="prof-upi" type="text" maxlength="100" placeholder="yourname@okaxis" required>
+                            <div class="form-hint">Shown to flatmates to generate a scan-to-pay QR code when settling with you via UPI.</div>
+                            <div class="form-error" id="err-prof-upi"></div>
                         </div>
 
                         <button type="submit" class="btn btn-primary" id="save-profile-btn"></button>
                     </form>
 
                     <div class="card">
+                        <h2 class="card-title">Appearance</h2>
+                        <p class="card-subtitle mb-3">Choose between Light Mode and Dark Mode across the entire app.</p>
+                        <div class="toggle-row">
+                            <span class="text-sm font-semibold">Theme</span>
+                            <button type="button" class="toggle-btn" id="settings-theme-btn">Light</button>
+                        </div>
+                    </div>
+
+                    <div class="card">
                         <h2 class="card-title">Notification preferences</h2>
-                        <p class="card-subtitle mb-4">Choose what you hear about. <span class="badge badge-neutral" style="font-size:10px;padding:1px 6px;">Mock-only</span></p>
+                        <p class="card-subtitle mb-4">Saved directly to your account settings.</p>
                         <div id="prefs-list"></div>
+                    </div>
+
+                    <div class="card hidden" id="np-past-households-card">
+                        <h2 class="card-title">Past households</h2>
+                        <p class="card-subtitle mb-3">Read-only access to expenses and your own payments from previous memberships.</p>
+                        <div id="np-past-households-list" class="stack-list"></div>
                     </div>
 
                     <div class="card hidden" id="demo-reset-card">
                         <h3 class="card-title">Demo data</h3>
                         <p class="text-xs text-muted mt-1">Restore Green Nest December 2026 sample data in localStorage.</p>
                         <button type="button" class="btn btn-sm btn-secondary btn-block mt-3" id="reset-demo-btn">Reset demo data</button>
+                    </div>
+
+                    <div class="card" id="delete-account-card" style="border-color:var(--color-danger-border);">
+                        <h2 class="card-title text-danger">Delete account</h2>
+                        <p class="text-xs text-muted mt-2">
+                            Deactivates your account, removes your phone number and UPI ID, ends all active sessions, and frees your email to register again.
+                            Your name remains on past expenses and payments marked as <strong>(deleted account)</strong>.
+                        </p>
+                        <button type="button" class="btn btn-danger btn-block mt-4" id="open-delete-account-btn">Delete account</button>
                     </div>
                 </aside>
             </section>

@@ -41,6 +41,7 @@ public final class BudgetDtos {
         public BigDecimal remainingAmount;
         public BigDecimal exceededAmount;
         public BigDecimal utilizationPercent;
+        public boolean hasBudget;
         public boolean isExceeded;
         public boolean exceededEventActive;
         public Timestamp lastExceededNotifiedAt;
@@ -50,10 +51,16 @@ public final class BudgetDtos {
 
     public static class CategoryTotal {
         public String category;
+        public String label;
         public BigDecimal amount;
 
         public CategoryTotal(String category, BigDecimal amount) {
+            this(category, category, amount);
+        }
+
+        public CategoryTotal(String category, String label, BigDecimal amount) {
             this.category = category;
+            this.label = label;
             this.amount = amount;
         }
     }

@@ -58,9 +58,7 @@ window.SPLITSPHERE_CONSTANTS = Object.freeze({
 
     PAYMENT_METHODS: Object.freeze([
         { code: 'UPI', label: 'UPI', icon: 'smartphone' },
-        { code: 'BANK_TRANSFER', label: 'Bank', icon: 'bank' },
-        { code: 'CASH', label: 'Cash', icon: 'cash' },
-        { code: 'OTHER', label: 'Other', icon: 'wallet' }
+        { code: 'CASH', label: 'Cash', icon: 'cash' }
     ]),
 
     ALLOCATION_ROLES: Object.freeze({
@@ -106,7 +104,7 @@ window.SPLITSPHERE_CONSTANTS = Object.freeze({
     ]),
 
     DEFAULT_PERIOD: Object.freeze({
-        YEAR: 2026,
-        MONTH: 12
+        YEAR: new Date().getFullYear(),
+        MONTH: new Date().getMonth() + 1
     })
 });

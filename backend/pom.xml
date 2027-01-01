@@ -19,6 +19,7 @@
         <slf4j.version>2.0.13</slf4j.version>
         <jbcrypt.version>0.4</jbcrypt.version>
         <gson.version>2.11.0</gson.version>
+        <jakarta.mail.version>2.0.3</jakarta.mail.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 
@@ -66,6 +67,13 @@
             <version>${gson.version}</version>
         </dependency>
 
+        <!-- Jakarta Mail (optional SMTP email OTP verification) -->
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>jakarta.mail</artifactId>
+            <version>${jakarta.mail.version}</version>
+        </dependency>
+
         <!-- JUnit 5 Unit Testing -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -77,6 +85,16 @@
 
     <build>
         <finalName>splitsphere</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <!-- Never copy local secret config into target/classes -->
+                <excludes>
+                    <exclude>application.properties</exclude>
+                    <exclude>*.local.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -94,6 +112,7 @@
                 <version>3.4.0</version>
                 <configuration>
                     <failOnMissingWebXml>true</failOnMissingWebXml>
+                    <packagingExcludes>WEB-INF/classes/application.properties,WEB-INF/classes/*.local.properties</packagingExcludes>
                     <webResources>
                         <resource>
                             <directory>${project.basedir}/../frontend</directory>
@@ -101,6 +120,8 @@
                             <filtering>false</filtering>
                             <excludes>
                                 <exclude>**/.gitkeep</exclude>
+                                <exclude>PROGRESS.md</exclude>
+                                <exclude>design/**</exclude>
                             </excludes>
                         </resource>
                     </webResources>

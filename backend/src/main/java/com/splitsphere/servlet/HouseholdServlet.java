@@ -135,16 +135,24 @@ public class HouseholdServlet extends HttpServlet {
                         ServletUtil.requireAuthenticatedUserId(req);
 
                 String rawBody = readRawBody(req);
-                ExpenseDtos.CreateExpenseRequest body =
-                        JsonUtil.fromJson(rawBody, ExpenseDtos.CreateExpenseRequest.class);
+                ExpenseDtos.CreateExpenseRequest body;
+                try {
+                    body = JsonUtil.fromJson(rawBody, ExpenseDtos.CreateExpenseRequest.class);
+                } catch (com.google.gson.JsonSyntaxException e) {
+                    throw new ValidationException("body", "INVALID_JSON", "Request body contains malformed JSON.");
+                }
                 if (body == null) {
                     throw new ValidationException("body", "EMPTY_BODY", "Request body cannot be empty.");
                 }
 
                 ExpenseDtos.PreviewSplitResponse preview;
                 if (fairnessCalculator.supports(body.splitMethod)) {
-                    FairnessDtos.CreateFairnessExpenseRequest fairnessReq =
-                            JsonUtil.fromJson(rawBody, FairnessDtos.CreateFairnessExpenseRequest.class);
+                    FairnessDtos.CreateFairnessExpenseRequest fairnessReq;
+                    try {
+                        fairnessReq = JsonUtil.fromJson(rawBody, FairnessDtos.CreateFairnessExpenseRequest.class);
+                    } catch (com.google.gson.JsonSyntaxException e) {
+                        throw new ValidationException("body", "INVALID_JSON", "Request body contains malformed JSON.");
+                    }
                     preview = fairnessService.previewFairnessSplit(householdId, userId, fairnessReq);
                 } else {
                     preview = expenseService.previewSplit(householdId, userId, body);
@@ -376,6 +384,17 @@ public class HouseholdServlet extends HttpServlet {
 
         String[] parts = splitPath(req.getPathInfo());
 
+        // Diagnostic logging.
+        getServletContext().log(
+                "DEBUG HouseholdServlet pathInfo: " + req.getPathInfo());
+
+        getServletContext().log(
+                "DEBUG HouseholdServlet parts length: " + parts.length);
+
+        getServletContext().log(
+                "DEBUG HouseholdServlet parts: "
+                        + java.util.Arrays.toString(parts));
+
         try {
 
             // M2 & M9: Retrieve a single expense with allocation locks & linked adjustments.
@@ -389,12 +408,14 @@ public class HouseholdServlet extends HttpServlet {
                         ServletUtil.parsePositiveInt(parts[2], "expenseId");
 
                 HouseholdMember activeMember = getActiveMember(req);
+                List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod> periods = getHistoricalPeriods(req);
 
                 HistoryDtos.ExpenseDetailResponse expense =
                         adjustmentService.getExpenseDetail(
                                 householdId,
                                 expenseId,
-                                activeMember.getUserId());
+                                activeMember.getUserId(),
+                                periods);
 
                 JsonUtil.writeJson(resp, HttpServletResponse.SC_OK,
                         ApiResponse.ok("Expense retrieved.", expense));
@@ -405,8 +426,11 @@ public class HouseholdServlet extends HttpServlet {
             if (parts.length == 3 && "settlements".equals(parts[1])) {
                 int householdId = ServletUtil.parsePositiveInt(parts[0], "householdId");
                 int settlementId = ServletUtil.parsePositiveInt(parts[2], "settlementId");
+                HouseholdMember member = getActiveMember(req);
+                List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod> periods = getHistoricalPeriods(req);
+                Integer restrictedUser = periods != null ? member.getUserId() : null;
                 SettlementDtos.SettlementResponse detail =
-                        settlementService.getSettlementDetail(householdId, settlementId);
+                        settlementService.getSettlementDetail(householdId, settlementId, restrictedUser, periods);
                 JsonUtil.writeJson(resp, HttpServletResponse.SC_OK,
                         ApiResponse.ok("Settlement retrieved.", detail));
                 return;
@@ -462,6 +486,7 @@ public class HouseholdServlet extends HttpServlet {
 
                 // M2 & M9: Retrieve household expenses (optional query filters supported).
                 if ("expenses".equals(parts[1])) {
+                    List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod> periods = getHistoricalPeriods(req);
                     if (hasExpenseFilters(req)) {
                         Integer year = parseOptionalIntParam(req, "year");
                         Integer month = parseOptionalIntParam(req, "month");
@@ -478,14 +503,15 @@ public class HouseholdServlet extends HttpServlet {
                                 adjustmentService.listExpensesFiltered(
                                         householdId, activeMember.getUserId(),
                                         year, month, category, splitModule, paidBy,
-                                        includeDeleted, page, size);
+                                        includeDeleted, periods, page, size);
                         JsonUtil.writeJson(resp, HttpServletResponse.SC_OK,
                                 ApiResponse.ok("Household expenses retrieved.", expenses));
                     } else {
                         List<ExpenseDtos.ExpenseListItem> expenses =
                                 expenseService.getExpenses(
                                         householdId,
-                                        activeMember.getUserId());
+                                        activeMember.getUserId(),
+                                        periods);
 
                         JsonUtil.writeJson(resp, HttpServletResponse.SC_OK,
                                 ApiResponse.ok(
@@ -520,8 +546,10 @@ public class HouseholdServlet extends HttpServlet {
                     Integer payeeId = parseOptionalIntParam(req, "payeeId");
                     int page = parseIntParamOrDefault(req, "page", 1);
                     int size = parseIntParamOrDefault(req, "size", 50);
+                    List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod> periods = getHistoricalPeriods(req);
+                    Integer restrictedUser = periods != null ? activeMember.getUserId() : null;
                     List<SettlementDtos.SettlementResponse> settlements =
-                            settlementService.listSettlements(householdId, status, payerId, payeeId, page, size);
+                            settlementService.listSettlements(householdId, status, payerId, payeeId, restrictedUser, periods, page, size);
                     JsonUtil.writeJson(resp, HttpServletResponse.SC_OK,
                             ApiResponse.ok("Settlements retrieved.", settlements));
                     return;
@@ -545,8 +573,9 @@ public class HouseholdServlet extends HttpServlet {
                     String q = blankToNull(req.getParameter("q"));
                     int page = parseIntParamOrDefault(req, "page", 1);
                     int size = parseIntParamOrDefault(req, "size", 20);
+                    List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod> periods = getHistoricalPeriods(req);
                     HistoryDtos.HistoryPageResponse history =
-                            historyService.getHouseholdHistory(householdId, entityType, actorId, from, to, q, page, size);
+                            historyService.getHouseholdHistory(householdId, entityType, actorId, from, to, q, periods, page, size);
                     JsonUtil.writeJson(resp, HttpServletResponse.SC_OK,
                             ApiResponse.ok("Household activity history retrieved.", history));
                     return;
@@ -777,6 +806,18 @@ public class HouseholdServlet extends HttpServlet {
     private HouseholdMember getActiveMember(HttpServletRequest req) {
         return (HouseholdMember) req.getAttribute(
                 ServletUtil.ATTR_ACTIVE_MEMBER);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod> getHistoricalPeriods(HttpServletRequest req) {
+        if (!Boolean.TRUE.equals(req.getAttribute(ServletUtil.ATTR_IS_HISTORICAL_VIEW))) {
+            return null;
+        }
+        Object attr = req.getAttribute(ServletUtil.ATTR_HISTORICAL_PERIODS);
+        if (attr instanceof List<?> list) {
+            return (List<com.splitsphere.dao.HouseholdMemberDao.MembershipPeriod>) list;
+        }
+        return List.of(); // fail-closed
     }
 
     private <T> T readOptionalBody(HttpServletRequest req, Class<T> clazz)

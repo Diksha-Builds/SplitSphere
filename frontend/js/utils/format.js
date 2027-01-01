@@ -132,6 +132,13 @@ window.SplitSphereFormat = (function () {
     }
 
     function paymentMethodLabel(code) {
+        const legacy = {
+            UPI: 'UPI',
+            CASH: 'Cash',
+            BANK_TRANSFER: 'Bank Transfer',
+            OTHER: 'Other'
+        };
+        if (code && legacy[code]) return legacy[code];
         const found = c.PAYMENT_METHODS.find((m) => m.code === code);
         return found ? found.label : (code || 'Other');
     }
@@ -160,6 +167,67 @@ window.SplitSphereFormat = (function () {
     function avatarHtml(userId, name, sizeClass = '') {
         const tone = Math.abs(Number(userId || 0)) % 5;
         return `<span class="avatar ${sizeClass} avatar-tone-${tone}" title="${escapeHtml(name)}">${escapeHtml(initials(name))}</span>`;
+    }
+
+    function validatePassword(password) {
+        const pw = String(password || '');
+        if (pw.length < 8) {
+            return { valid: false, message: 'Password must be at least 8 characters long and include at least one letter and one digit.' };
+        }
+        if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
+            return { valid: false, message: 'Password must contain at least one letter and one digit.' };
+        }
+        return { valid: true };
+    }
+
+    /**
+     * Maps backend field-level errors ({ field, code, message }) onto form error
+     * elements and highlights invalid inputs. Returns true if at least one field
+     * error was rendered inline; otherwise returns false so caller can show alert.
+     */
+    function applyFieldErrors(rootEl, err, fieldMap = {}) {
+        if (!rootEl || !err || !Array.isArray(err.errors) || !err.errors.length) {
+            return false;
+        }
+        let mappedAny = false;
+        err.errors.forEach((fe) => {
+            if (!fe || !fe.field) return;
+            const entry = fieldMap[fe.field];
+            if (!entry) return;
+            const errEl = typeof entry.errorId === 'string'
+                ? (rootEl.querySelector(`#${entry.errorId}`) || document.getElementById(entry.errorId))
+                : null;
+            const inputEl = typeof entry.inputId === 'string'
+                ? (rootEl.querySelector(`#${entry.inputId}`) || document.getElementById(entry.inputId))
+                : null;
+            if (errEl) {
+                errEl.textContent = fe.message || err.message || 'Invalid value.';
+                mappedAny = true;
+            }
+            if (inputEl) {
+                inputEl.classList.add('is-invalid');
+                mappedAny = true;
+            }
+        });
+        return mappedAny;
+    }
+
+    function clearFieldErrors(rootEl, errorIds = []) {
+        if (!rootEl) return;
+        errorIds.forEach((id) => {
+            const el = rootEl.querySelector(`#${id}`) || document.getElementById(id);
+            if (el) el.textContent = '';
+        });
+        rootEl.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+    }
+
+    function formatErrorSummary(err) {
+        if (!err) return 'Something went wrong. Please try again.';
+        if (Array.isArray(err.errors) && err.errors.length) {
+            const msgs = err.errors.map((e) => e && e.message).filter(Boolean);
+            if (msgs.length) return msgs.join(' ');
+        }
+        return err.message || 'Something went wrong. Please try again.';
     }
 
     function validateFile(file) {
@@ -219,6 +287,10 @@ window.SplitSphereFormat = (function () {
         splitMethodLabel,
         statusBadge,
         avatarHtml,
+        validatePassword,
+        applyFieldErrors,
+        clearFieldErrors,
+        formatErrorSummary,
         validateFile,
         todayIso,
         getQueryParams,

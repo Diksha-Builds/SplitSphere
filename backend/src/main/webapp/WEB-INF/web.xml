@@ -22,7 +22,21 @@
         <tracking-mode>COOKIE</tracking-mode>
     </session-config>
 
-    <!-- Explicit filter ordering (NO CORS filter — same-origin WAR deployment) -->
+    <!-- Track active sessions per user for full invalidation on account deletion -->
+    <listener>
+        <listener-class>com.splitsphere.util.SessionRegistry</listener-class>
+    </listener>
+
+    <!-- Explicit filter ordering: CorsFilter -> AuthFilter -> HouseholdAccessFilter -->
+    <filter>
+        <filter-name>CorsFilter</filter-name>
+        <filter-class>com.splitsphere.filter.CorsFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CorsFilter</filter-name>
+        <url-pattern>/api/v1/*</url-pattern>
+    </filter-mapping>
+
     <filter>
         <filter-name>AuthFilter</filter-name>
         <filter-class>com.splitsphere.filter.AuthFilter</filter-class>

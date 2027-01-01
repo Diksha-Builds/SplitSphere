@@ -20,9 +20,9 @@
     flex-direction: column;
     gap: var(--space-5);
     padding: var(--space-5) var(--space-4);
-    background-color: #FFFFFF;
+    background-color: var(--color-surface);
     border-right: 1px solid var(--color-border);
-    transition: transform 0.22s ease;
+    transition: transform 0.22s ease, background-color 0.2s ease;
 }
 
 .sidebar-backdrop {
@@ -30,7 +30,7 @@
     position: fixed;
     inset: 0;
     z-index: 35;
-    background-color: rgba(81, 65, 108, 0.25);
+    background-color: var(--color-overlay);
 }
 
 .brand-mark {
@@ -48,8 +48,8 @@
     width: 36px;
     height: 36px;
     border-radius: var(--radius-md);
-    background-color: var(--plum-900);
-    color: #FFFFFF;
+    background-color: var(--lav-400);
+    color: var(--color-text-on-accent);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -135,7 +135,7 @@
     padding: 1px 7px;
     border-radius: var(--radius-full);
     background-color: var(--lav-400);
-    color: #FFFFFF;
+    color: var(--color-text-on-accent);
     font-size: 11px;
     font-weight: 700;
 }
@@ -180,9 +180,10 @@
     justify-content: space-between;
     gap: var(--space-4);
     padding: 0 var(--space-8);
-    background-color: rgba(255, 255, 255, 0.92);
+    background-color: var(--color-topbar-bg);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--color-border);
+    transition: background-color 0.2s ease;
 }
 
 .topbar-left {
@@ -338,8 +339,8 @@
     gap: var(--space-4);
     padding: var(--space-5) var(--space-6);
     border-radius: var(--radius-xl);
-    background: linear-gradient(120deg, var(--lav-200) 0%, var(--lav-100) 100%);
-    border: 1px solid var(--lav-200);
+    background: linear-gradient(120deg, var(--color-highlight-start) 0%, var(--color-highlight-end) 100%);
+    border: 1px solid var(--color-border-strong);
     flex-wrap: wrap;
 }
 

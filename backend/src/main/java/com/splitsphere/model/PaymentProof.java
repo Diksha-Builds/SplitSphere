@@ -17,6 +17,7 @@ public class PaymentProof {
     private String relativePath;
     private String mimeType;
     private long fileSizeBytes;
+    private String fileSha256;
     private String reviewStatus;
     private Integer reviewedBy;
     private String reviewNote;
@@ -49,6 +50,9 @@ public class PaymentProof {
 
     public long getFileSizeBytes() { return fileSizeBytes; }
     public void setFileSizeBytes(long fileSizeBytes) { this.fileSizeBytes = fileSizeBytes; }
+
+    public String getFileSha256() { return fileSha256; }
+    public void setFileSha256(String fileSha256) { this.fileSha256 = fileSha256; }
 
     public String getReviewStatus() { return reviewStatus; }
     public void setReviewStatus(String reviewStatus) { this.reviewStatus = reviewStatus; }
