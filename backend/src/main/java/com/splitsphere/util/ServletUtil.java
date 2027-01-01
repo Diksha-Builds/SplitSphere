@@ -22,6 +22,8 @@ public final class ServletUtil {
 
     public static final String SESSION_USER_ID = "SPLITSPHERE_USER_ID";
     public static final String ATTR_ACTIVE_MEMBER = "SPLITSPHERE_ACTIVE_MEMBER";
+    public static final String ATTR_IS_HISTORICAL_VIEW = "SPLITSPHERE_HISTORICAL_VIEW";
+    public static final String ATTR_HISTORICAL_PERIODS = "SPLITSPHERE_HISTORICAL_PERIODS";
 
     private ServletUtil() {
     }

@@ -87,7 +87,9 @@ public final class HistoryDtos {
         public int expenseId;
         public int householdId;
         public int createdBy;
+        public String createdByName;
         public int paidBy;
+        public String paidByName;
         public String expenseType;
         public Integer referenceExpenseId;
         public String description;
@@ -96,6 +98,8 @@ public final class HistoryDtos {
         public String splitModule;
         public String splitMethod;
         public Integer criterionId;
+        public String criterionName;
+        public String unitLabel;
         public String expenseDate;
         public String notes;
         public boolean isDeleted;
@@ -103,6 +107,7 @@ public final class HistoryDtos {
         public Timestamp updatedAt;
         public boolean canEdit;
         public boolean canDelete;
+        public boolean canAdjust;
         public String lockReason;
         public List<SplitDetailResponse> splits;
         public List<AdjustmentSummary> adjustments;

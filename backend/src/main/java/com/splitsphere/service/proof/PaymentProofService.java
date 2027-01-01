@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,7 @@ public class PaymentProofService {
         byte[] content = readBounded(fileStream, maxBytes);
         FileValidationUtil.ValidatedProofFile validated =
                 FileValidationUtil.validate(originalFilename, declaredMimeType, content, content.length, maxBytes);
+        String fileSha256 = FileValidationUtil.sha256Hex(content);
 
         Path savedFile = null;
         Connection conn = null;
@@ -79,6 +81,42 @@ public class PaymentProofService {
                         "Payment proof can only be uploaded when settlement status is AWAITING_PROOF or REJECTED.");
             }
 
+            // CRITICAL (Bug 1.6): Before reopening a REJECTED settlement, lock its splits
+            // deterministically and verify the remaining open balance has not been paid/claimed
+            // by another settlement.
+            if (Settlement.STATUS_REJECTED.equals(s.getStatus())) {
+                List<com.splitsphere.model.SettlementAllocation> existingAllocs =
+                        allocationDao.findBySettlementId(conn, settlementId);
+                existingAllocs.sort(java.util.Comparator.comparingInt(com.splitsphere.model.SettlementAllocation::getSplitId));
+
+                Map<Integer, java.math.BigDecimal> reopenTotalsBySplit = new java.util.HashMap<>();
+                for (com.splitsphere.model.SettlementAllocation a : existingAllocs) {
+                    reopenTotalsBySplit.merge(a.getSplitId(), a.getAllocatedAmount(), java.math.BigDecimal::add);
+                }
+
+                for (Map.Entry<Integer, java.math.BigDecimal> entry : reopenTotalsBySplit.entrySet()) {
+                    SettlementAllocationDao.LockedSplitInfo locked =
+                            allocationDao.lockSplitAndReadTotals(conn, entry.getKey(), s.getHouseholdId());
+                    if (locked == null || locked.expenseDeleted()) {
+                        throw new ConflictException("allocations", "SPLIT_NO_LONGER_OPEN",
+                                "Cannot re-upload proof because a linked expense was deleted.");
+                    }
+                    java.math.BigDecimal available = locked.shareAmount()
+                            .subtract(locked.verifiedAllocated())
+                            .subtract(locked.unverifiedAllocated());
+                    if (entry.getValue().compareTo(available) > 0) {
+                        throw new ConflictException("allocations", "OVER_ALLOCATION",
+                                "Cannot reopen this rejected payment because part or all of the debt "
+                                        + "has already been paid or claimed by another settlement.");
+                    }
+                }
+            }
+
+            if (proofDao.existsBySha256(conn, fileSha256)) {
+                throw new ConflictException("proofFile", "DUPLICATE_PROOF_FILE",
+                        "This exact payment proof file has already been uploaded for another payment.");
+            }
+
             int versionNo = proofDao.getNextVersionNo(conn, settlementId);
             String relativePath = "household-" + s.getHouseholdId()
                     + "/settlement-" + settlementId
@@ -98,9 +136,16 @@ public class PaymentProofService {
             proof.setRelativePath(relativePath);
             proof.setMimeType(validated.verifiedMimeType());
             proof.setFileSizeBytes(content.length);
+            proof.setFileSha256(fileSha256);
             proof.setReviewStatus(PaymentProof.STATUS_PENDING);
 
-            int proofId = proofDao.insert(conn, proof);
+            int proofId;
+            try {
+                proofId = proofDao.insert(conn, proof);
+            } catch (SQLIntegrityConstraintViolationException dupEx) {
+                throw new ConflictException("proofFile", "DUPLICATE_PROOF_FILE",
+                        "This exact payment proof file has already been uploaded for another payment.");
+            }
 
             settlementDao.updateStatus(conn, settlementId, Settlement.STATUS_PENDING);
             allocationDao.updateStatusBySettlementId(conn, settlementId, Settlement.STATUS_PENDING);
@@ -214,7 +259,8 @@ public class PaymentProofService {
             total += read;
             if (total > maxBytes) {
                 // Stop reading immediately to prevent memory exhaustion
-                FileValidationUtil.validate("upload.pdf", "application/pdf", new byte[0], total, maxBytes);
+                throw new com.splitsphere.exception.ValidationException("proofFile", "FILE_TOO_LARGE",
+                        "Payment proof file exceeds the maximum allowed size of 5 MB.");
             }
             out.write(buffer, 0, read);
         }

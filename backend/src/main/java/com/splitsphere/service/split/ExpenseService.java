@@ -4,6 +4,7 @@ package com.splitsphere.service.split;
 import com.splitsphere.config.DBConnection;
 import com.splitsphere.dao.ActivityLogDao;
 import com.splitsphere.dao.ExpenseDao;
+import com.splitsphere.dao.FairnessCriterionDao;
 import com.splitsphere.dao.HouseholdMemberDao;
 import com.splitsphere.dao.NotificationDao;
 import com.splitsphere.dto.ExpenseDtos;
@@ -12,9 +13,11 @@ import com.splitsphere.exception.ValidationException;
 import com.splitsphere.model.ActivityLog;
 import com.splitsphere.model.Expense;
 import com.splitsphere.model.ExpenseSplit;
+import com.splitsphere.model.FairnessCriterion;
 import com.splitsphere.model.HouseholdMember;
 import com.splitsphere.model.Notification;
 import com.splitsphere.service.budget.BudgetService;
+import com.splitsphere.service.fairness.FairnessSplitCalculator;
 import com.splitsphere.util.JsonUtil;
 
 import java.math.BigDecimal;
@@ -33,11 +36,13 @@ import java.util.Set;
 public class ExpenseService {
 
     private final ExpenseDao expenseDao = new ExpenseDao();
+    private final FairnessCriterionDao criterionDao = new FairnessCriterionDao();
     private final HouseholdMemberDao householdMemberDao = new HouseholdMemberDao();
     private final ActivityLogDao activityLogDao = new ActivityLogDao();
     private final NotificationDao notificationDao = new NotificationDao();
     private final BudgetService budgetService = new BudgetService();
     private final SplitCalculator splitCalculator = new SplitCalculator();
+    private final FairnessSplitCalculator fairnessCalculator = new FairnessSplitCalculator();
 
     private static final Set<String> CATEGORIES = Set.of(
             "GROCERIES",
@@ -59,14 +64,48 @@ public class ExpenseService {
             int householdId,
             int actorId
     ) throws SQLException {
+        return getExpenses(householdId, actorId, (List<HouseholdMemberDao.MembershipPeriod>) null);
+    }
+
+    public List<ExpenseDtos.ExpenseListItem> getExpenses(
+            int householdId,
+            int actorId,
+            List<HouseholdMemberDao.MembershipPeriod> historicalPeriods
+    ) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            if (historicalPeriods == null) {
+                validateActiveMember(conn, householdId, actorId);
+            }
+            List<Expense> expenses = expenseDao.findAllByHousehold(conn, householdId, historicalPeriods);
+            List<ExpenseDtos.ExpenseListItem> responses = new ArrayList<>();
+            for (Expense expense : expenses) {
+                List<ExpenseSplit> splits = expenseDao.findSplitsByExpenseId(conn, expense.getExpenseId());
+                List<ExpenseDtos.SplitResponse> splitResponses = new ArrayList<>();
+                for (ExpenseSplit split : splits) {
+                    splitResponses.add(new ExpenseDtos.SplitResponse(
+                            split.getUserId(), split.getUserName(), split.getInputValue(),
+                            split.getShareAmount(), split.getSettlementFlag()));
+                }
+                responses.add(toExpenseListItem(expense, splitResponses));
+            }
+            return responses;
+        }
+    }
+
+    public List<ExpenseDtos.ExpenseListItem> getExpenses(
+            int householdId,
+            int actorId,
+            java.sql.Timestamp historicalCutoff
+    ) throws SQLException {
 
         try (Connection conn = DBConnection.getConnection()) {
 
-            // Only active household members can view expenses.
-            validateActiveMember(conn, householdId, actorId);
+            if (historicalCutoff == null) {
+                validateActiveMember(conn, householdId, actorId);
+            }
 
             List<Expense> expenses =
-                    expenseDao.findAllByHousehold(conn, householdId);
+                    expenseDao.findAllByHousehold(conn, householdId, historicalCutoff);
 
             List<ExpenseDtos.ExpenseListItem> responses =
                     new ArrayList<>();
@@ -95,27 +134,7 @@ public class ExpenseService {
                     );
                 }
 
-                ExpenseDtos.ExpenseListItem item =
-                        new ExpenseDtos.ExpenseListItem();
-
-                item.expenseId = expense.getExpenseId();
-                item.description = expense.getDescription();
-                item.category = expense.getCategory();
-                item.totalAmount = expense.getTotalAmount();
-                item.paidBy = expense.getPaidBy();
-                item.paidByName = splitResponses.stream()
-                        .filter(s -> s.userId == expense.getPaidBy() && s.fullName != null)
-                        .map(s -> s.fullName)
-                        .findFirst()
-                        .orElse(null);
-                item.expenseType = expense.getExpenseType();
-                item.splitModule = expense.getSplitModule();
-                item.splitMethod = expense.getSplitMethod();
-                item.expenseDate = expense.getExpenseDate().toString();
-                item.notes = expense.getNotes();
-                item.splits = splitResponses;
-
-                responses.add(item);
+                responses.add(toExpenseListItem(expense, splitResponses));
             }
 
             return responses;
@@ -169,29 +188,37 @@ public ExpenseDtos.ExpenseListItem getExpense(
             );
         }
 
-        ExpenseDtos.ExpenseListItem item =
-                new ExpenseDtos.ExpenseListItem();
+        return toExpenseListItem(expense, splitResponses);
+    }
+}
 
+    public static ExpenseDtos.ExpenseListItem toExpenseListItem(
+            Expense expense,
+            List<ExpenseDtos.SplitResponse> splitResponses) {
+        ExpenseDtos.ExpenseListItem item = new ExpenseDtos.ExpenseListItem();
         item.expenseId = expense.getExpenseId();
+        item.householdId = expense.getHouseholdId();
+        item.expenseType = expense.getExpenseType();
+        item.referenceExpenseId = expense.getReferenceExpenseId();
         item.description = expense.getDescription();
         item.category = expense.getCategory();
         item.totalAmount = expense.getTotalAmount();
         item.paidBy = expense.getPaidBy();
-        item.paidByName = splitResponses.stream()
-                .filter(s -> s.userId == expense.getPaidBy() && s.fullName != null)
-                .map(s -> s.fullName)
-                .findFirst()
-                .orElse(null);
-        item.expenseType = expense.getExpenseType();
+        item.paidByName = expense.getPaidByName();
+        item.createdBy = expense.getCreatedBy();
+        item.createdByName = expense.getCreatedByName();
         item.splitModule = expense.getSplitModule();
         item.splitMethod = expense.getSplitMethod();
+        item.criterionId = expense.getCriterionId();
+        item.criterionName = expense.getCriterionName();
+        item.unitLabel = expense.getUnitLabel();
         item.expenseDate = expense.getExpenseDate().toString();
         item.notes = expense.getNotes();
+        item.isDeleted = expense.isDeleted();
+        item.createdAt = expense.getCreatedAt();
         item.splits = splitResponses;
-
         return item;
     }
-}
 
     /**
      * Previews a standard M2 split without saving anything.
@@ -361,17 +388,20 @@ public ExpenseDtos.ExpenseListItem getExpense(
             }
 
             // M7: Evaluate monthly budget crossing-event guard
-            budgetService.evaluateBudgetInTransaction(conn, householdId, expenseDate, expenseId);
+            com.splitsphere.dto.BudgetDtos.BudgetAlertSummary budgetStatus =
+                    budgetService.evaluateBudgetInTransaction(conn, householdId, expenseDate, expenseId);
 
             conn.commit();
 
-            return new ExpenseDtos.CreateExpenseResponse(
+            ExpenseDtos.CreateExpenseResponse createResp = new ExpenseDtos.CreateExpenseResponse(
                     expenseId,
                     Expense.MODULE_M2_STANDARD,
                     method,
                     request.totalAmount,
                     splitResponses
             );
+            createResp.budgetStatus = budgetStatus;
+            return createResp;
 
         } catch (SQLException | RuntimeException e) {
 
@@ -418,7 +448,7 @@ public ExpenseDtos.ExpenseListItem getExpense(
             createRequest.participants = request.participants;
         }
 
-        validateRequest(createRequest);
+        validateCommonExpenseFields(createRequest);
 
         Connection conn = null;
 
@@ -437,15 +467,14 @@ public ExpenseDtos.ExpenseListItem getExpense(
             ));
 
             if (existing.getCreatedBy() != actorId) {
-                throw new ValidationException(
-                        "expense",
+                throw new com.splitsphere.exception.ForbiddenException(
                         "EXPENSE_EDIT_FORBIDDEN",
                         "Only the expense creator can edit this expense."
                 );
             }
 
             if (!Expense.TYPE_REGULAR.equals(existing.getExpenseType())) {
-                throw new ValidationException(
+                throw new com.splitsphere.exception.ConflictException(
                         "expense",
                         "EXPENSE_TYPE_NOT_EDITABLE",
                         "Only regular expenses can be edited."
@@ -453,11 +482,58 @@ public ExpenseDtos.ExpenseListItem getExpense(
             }
 
             if (expenseDao.hasSettlementAllocations(conn, expenseId)) {
-                throw new ValidationException(
+                throw new com.splitsphere.exception.ConflictException(
                         "expense",
                         "EXPENSE_HAS_SETTLEMENTS",
                         "This expense cannot be edited because settlement records already reference its splits."
                 );
+            }
+
+            if (expenseDao.hasActiveAdjustments(conn, householdId, expenseId)) {
+                throw new com.splitsphere.exception.ConflictException(
+                        "expense",
+                        "EXPENSE_HAS_ADJUSTMENTS",
+                        "This expense cannot be edited because linked adjustment(s) exist."
+                );
+            }
+
+            String method =
+                    request.splitMethod.trim().toUpperCase(Locale.ROOT);
+            boolean isFairnessExisting =
+                    Expense.MODULE_M3_FAIRNESS.equals(existing.getSplitModule());
+            validateEditSplitMethod(existing.getSplitModule(), method);
+            Integer resolvedCriterionId = null;
+            String targetModule = isFairnessExisting
+                    ? Expense.MODULE_M3_FAIRNESS
+                    : Expense.MODULE_M2_STANDARD;
+
+            if (isFairnessExisting) {
+                Integer requestedCriterionId = request.criterionId != null
+                        ? request.criterionId
+                        : existing.getCriterionId();
+                if (requestedCriterionId == null || requestedCriterionId <= 0) {
+                    throw new ValidationException(
+                            "criterionId",
+                            "CRITERION_REQUIRED",
+                            "A valid fairness criterionId is required."
+                    );
+                }
+                FairnessCriterion criterion = criterionDao
+                        .findActiveByIdAndHousehold(conn, requestedCriterionId, householdId)
+                        .orElseThrow(() -> new NotFoundException(
+                                "criterionId",
+                                "CRITERION_NOT_FOUND",
+                                "Active fairness criterion not found in this household."
+                        ));
+                if (!criterion.getCriterionType().equals(method)) {
+                    throw new ValidationException(
+                            "criterionId",
+                            "CRITERION_TYPE_MISMATCH",
+                            "Selected criterion type (" + criterion.getCriterionType()
+                                    + ") does not match splitMethod (" + method + ")."
+                    );
+                }
+                resolvedCriterionId = criterion.getCriterionId();
             }
 
             validateActiveMember(conn, householdId, request.paidBy);
@@ -465,16 +541,11 @@ public ExpenseDtos.ExpenseListItem getExpense(
             List<HouseholdMember> participants =
                     validateParticipants(conn, householdId, createRequest);
 
-            String method =
-                    request.splitMethod.trim().toUpperCase(Locale.ROOT);
-
             List<BigDecimal> inputs = extractInputValues(createRequest);
 
-            List<BigDecimal> allocations = splitCalculator.calculate(
-                    method,
-                    request.totalAmount,
-                    inputs
-            );
+            List<BigDecimal> allocations = isFairnessExisting
+                    ? fairnessCalculator.calculate(method, request.totalAmount, inputs)
+                    : splitCalculator.calculate(method, request.totalAmount, inputs);
 
             Expense updated = new Expense();
             updated.setExpenseId(expenseId);
@@ -486,6 +557,7 @@ public ExpenseDtos.ExpenseListItem getExpense(
             );
             updated.setTotalAmount(request.totalAmount);
             updated.setSplitMethod(method);
+            updated.setCriterionId(resolvedCriterionId);
             updated.setExpenseDate(
                     Date.valueOf(parseExpenseDate(request.expenseDate))
             );
@@ -541,7 +613,7 @@ public ExpenseDtos.ExpenseListItem getExpense(
             ExpenseDtos.CreateExpenseResponse response =
                     new ExpenseDtos.CreateExpenseResponse(
                             expenseId,
-                            Expense.MODULE_M2_STANDARD,
+                            targetModule,
                             method,
                             request.totalAmount,
                             splitResponses
@@ -618,26 +690,33 @@ public ExpenseDtos.ExpenseListItem getExpense(
             ));
 
             if (existing.getCreatedBy() != actorId) {
-                throw new ValidationException(
-                        "expense",
+                throw new com.splitsphere.exception.ForbiddenException(
                         "EXPENSE_DELETE_FORBIDDEN",
                         "Only the expense creator can delete this expense."
                 );
             }
 
             if (!Expense.TYPE_REGULAR.equals(existing.getExpenseType())) {
-                throw new ValidationException(
+                throw new com.splitsphere.exception.ConflictException(
                         "expense",
                         "EXPENSE_TYPE_NOT_DELETABLE",
                         "Only regular expenses can be deleted."
                 );
             }
 
-            if (expenseDao.hasSettlementAllocations(conn, expenseId)) {
-                throw new ValidationException(
+            if (expenseDao.hasActiveOrVerifiedAllocations(conn, expenseId)) {
+                throw new com.splitsphere.exception.ConflictException(
                         "expense",
                         "EXPENSE_HAS_SETTLEMENTS",
-                        "This expense cannot be deleted because settlement records already reference its splits."
+                        "This expense cannot be deleted because active or verified payments reference its splits."
+                );
+            }
+
+            if (expenseDao.hasActiveAdjustments(conn, householdId, expenseId)) {
+                throw new com.splitsphere.exception.ConflictException(
+                        "expense",
+                        "EXPENSE_HAS_ADJUSTMENTS",
+                        "This expense cannot be deleted because it has linked adjustment(s)."
                 );
             }
 
@@ -694,10 +773,50 @@ public ExpenseDtos.ExpenseListItem getExpense(
         }
     }
 
+    public static void validateEditSplitMethod(String existingSplitModule, String requestedMethod) {
+        String method = requestedMethod == null ? "" : requestedMethod.trim().toUpperCase(Locale.ROOT);
+        if (Expense.MODULE_M3_FAIRNESS.equals(existingSplitModule)) {
+            if (!Set.of("DAYS_STAYED", "CUSTOM_USAGE").contains(method)) {
+                throw new com.splitsphere.exception.ConflictException(
+                        "splitMethod",
+                        "FAIRNESS_EDIT_LOCKED",
+                        "Fairness expenses must use DAYS_STAYED or CUSTOM_USAGE."
+                );
+            }
+        } else if (!Set.of("EQUAL", "EXACT", "PERCENTAGE", "SHARE").contains(method)) {
+            throw new ValidationException(
+                    "splitMethod",
+                    "UNSUPPORTED_SPLIT_METHOD",
+                    "Supported methods are EQUAL, EXACT, PERCENTAGE and SHARE."
+            );
+        }
+    }
+
     /**
-     * Validates the common expense request fields.
+     * Validates the common expense request fields for standard M2 operations.
      */
     private void validateRequest(
+            ExpenseDtos.CreateExpenseRequest request) {
+        validateCommonExpenseFields(request);
+
+        String method =
+                request.splitMethod.trim().toUpperCase(Locale.ROOT);
+
+        if (!Set.of("EQUAL", "EXACT", "PERCENTAGE", "SHARE")
+                .contains(method)) {
+
+            throw new ValidationException(
+                    "splitMethod",
+                    "UNSUPPORTED_SPLIT_METHOD",
+                    "Supported methods are EQUAL, EXACT, PERCENTAGE and SHARE."
+            );
+        }
+    }
+
+    /**
+     * Validates shared expense fields across M2 and M3 updates.
+     */
+    private void validateCommonExpenseFields(
             ExpenseDtos.CreateExpenseRequest request) {
 
         if (request == null) {
@@ -733,12 +852,12 @@ public ExpenseDtos.ExpenseListItem getExpense(
         if (request.totalAmount == null
                 || request.totalAmount.compareTo(BigDecimal.ZERO) <= 0
                 || request.totalAmount.scale() > 2
-                || request.totalAmount.precision() > 10) {
+                || request.totalAmount.compareTo(new BigDecimal("99999999.99")) > 0) {
 
             throw new ValidationException(
                     "totalAmount",
                     "INVALID_AMOUNT",
-                    "Amount must be positive, have at most two decimal places and fit DECIMAL(10,2)."
+                    "Amount must be between ₹0.01 and ₹9,99,99,999.99 with at most two decimal places."
             );
         }
 
@@ -757,19 +876,6 @@ public ExpenseDtos.ExpenseListItem getExpense(
                     "splitMethod",
                     "SPLIT_METHOD_REQUIRED",
                     "A split method is required."
-            );
-        }
-
-        String method =
-                request.splitMethod.trim().toUpperCase(Locale.ROOT);
-
-        if (!Set.of("EQUAL", "EXACT", "PERCENTAGE", "SHARE")
-                .contains(method)) {
-
-            throw new ValidationException(
-                    "splitMethod",
-                    "UNSUPPORTED_SPLIT_METHOD",
-                    "Supported methods are EQUAL, EXACT, PERCENTAGE and SHARE."
             );
         }
 
@@ -868,12 +974,12 @@ public ExpenseDtos.ExpenseListItem getExpense(
             if (input.inputValue != null
                     && (input.inputValue.compareTo(BigDecimal.ZERO) < 0
                     || input.inputValue.scale() > 4
-                    || input.inputValue.precision() > 10)) {
+                    || input.inputValue.compareTo(new BigDecimal("999999.9999")) > 0)) {
 
                 throw new ValidationException(
                         "participants",
                         "INVALID_INPUT_VALUE",
-                        "Participant input must be non-negative, have at most four decimal places and fit DECIMAL(10,4)."
+                        "Participant input must be between 0 and 999999.9999 with at most four decimal places."
                 );
             }
 

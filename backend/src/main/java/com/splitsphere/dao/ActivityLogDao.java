@@ -52,6 +52,22 @@ public class ActivityLogDao {
             String searchQuery,
             int offset,
             int limit) throws SQLException {
+        return findByHouseholdFiltered(
+                conn, householdId, entityType, actorId, fromDate, toDate, searchQuery,
+                (List<HouseholdMemberDao.MembershipPeriod>) null, offset, limit);
+    }
+
+    public List<HistoryDtos.ActivityLogItem> findByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            String entityType,
+            Integer actorId,
+            Date fromDate,
+            Date toDate,
+            String searchQuery,
+            List<HouseholdMemberDao.MembershipPeriod> periods,
+            int offset,
+            int limit) throws SQLException {
         StringBuilder sql = new StringBuilder(
                 "SELECT a.log_id, a.household_id, a.actor_id, u.full_name AS actor_name, "
               + "a.entity_type, a.entity_id, a.action_type, a.summary, "
@@ -61,7 +77,59 @@ public class ActivityLogDao {
               + "WHERE a.household_id = ? ");
         List<Object> params = new ArrayList<>();
         params.add(householdId);
-        appendFilters(sql, params, entityType, actorId, fromDate, toDate, searchQuery);
+        ExpenseDao.appendPeriodWindow(sql, params, "a.created_at", periods);
+        appendFilters(sql, params, entityType, actorId, fromDate, toDate, searchQuery, null);
+        sql.append("ORDER BY a.created_at DESC, a.log_id DESC LIMIT ? OFFSET ?");
+        params.add(limit);
+        params.add(offset);
+
+        List<HistoryDtos.ActivityLogItem> items = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    HistoryDtos.ActivityLogItem item = new HistoryDtos.ActivityLogItem();
+                    item.logId = rs.getLong("log_id");
+                    item.householdId = rs.getInt("household_id");
+                    item.actorId = rs.getInt("actor_id");
+                    item.actorName = rs.getString("actor_name");
+                    item.entityType = rs.getString("entity_type");
+                    item.entityId = rs.getInt("entity_id");
+                    item.actionType = rs.getString("action_type");
+                    item.summary = rs.getString("summary");
+                    item.oldValuesJson = rs.getString("old_values_json");
+                    item.newValuesJson = rs.getString("new_values_json");
+                    item.createdAt = rs.getTimestamp("created_at");
+                    items.add(item);
+                }
+            }
+        }
+        return items;
+    }
+
+    public List<HistoryDtos.ActivityLogItem> findByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            String entityType,
+            Integer actorId,
+            Date fromDate,
+            Date toDate,
+            String searchQuery,
+            java.sql.Timestamp createdBefore,
+            int offset,
+            int limit) throws SQLException {
+        StringBuilder sql = new StringBuilder(
+                "SELECT a.log_id, a.household_id, a.actor_id, u.full_name AS actor_name, "
+              + "a.entity_type, a.entity_id, a.action_type, a.summary, "
+              + "a.old_values_json, a.new_values_json, a.created_at "
+              + "FROM activity_logs a "
+              + "JOIN users u ON u.user_id = a.actor_id "
+              + "WHERE a.household_id = ? ");
+        List<Object> params = new ArrayList<>();
+        params.add(householdId);
+        appendFilters(sql, params, entityType, actorId, fromDate, toDate, searchQuery, createdBefore);
         sql.append("ORDER BY a.created_at DESC, a.log_id DESC LIMIT ? OFFSET ?");
         params.add(limit);
         params.add(offset);
@@ -100,11 +168,50 @@ public class ActivityLogDao {
             Date fromDate,
             Date toDate,
             String searchQuery) throws SQLException {
+        return countByHouseholdFiltered(conn, householdId, entityType, actorId, fromDate, toDate, searchQuery,
+                (List<HouseholdMemberDao.MembershipPeriod>) null);
+    }
+
+    public long countByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            String entityType,
+            Integer actorId,
+            Date fromDate,
+            Date toDate,
+            String searchQuery,
+            List<HouseholdMemberDao.MembershipPeriod> periods) throws SQLException {
         StringBuilder sql = new StringBuilder(
                 "SELECT COUNT(*) FROM activity_logs a WHERE a.household_id = ? ");
         List<Object> params = new ArrayList<>();
         params.add(householdId);
-        appendFilters(sql, params, entityType, actorId, fromDate, toDate, searchQuery);
+        ExpenseDao.appendPeriodWindow(sql, params, "a.created_at", periods);
+        appendFilters(sql, params, entityType, actorId, fromDate, toDate, searchQuery, null);
+
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        }
+    }
+
+    public long countByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            String entityType,
+            Integer actorId,
+            Date fromDate,
+            Date toDate,
+            String searchQuery,
+            java.sql.Timestamp createdBefore) throws SQLException {
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM activity_logs a WHERE a.household_id = ? ");
+        List<Object> params = new ArrayList<>();
+        params.add(householdId);
+        appendFilters(sql, params, entityType, actorId, fromDate, toDate, searchQuery, createdBefore);
 
         try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             for (int i = 0; i < params.size(); i++) {
@@ -123,7 +230,12 @@ public class ActivityLogDao {
             Integer actorId,
             Date fromDate,
             Date toDate,
-            String searchQuery) {
+            String searchQuery,
+            java.sql.Timestamp createdBefore) {
+        if (createdBefore != null) {
+            sql.append("AND a.created_at <= ? ");
+            params.add(createdBefore);
+        }
         if (entityType != null) {
             sql.append("AND a.entity_type = ? ");
             params.add(entityType);

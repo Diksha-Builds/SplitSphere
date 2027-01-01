@@ -33,6 +33,12 @@ public class Expense {
     private Timestamp createdAt;
     private Timestamp updatedAt;
 
+    // Joined display fields (not persisted directly in expenses table)
+    private String paidByName;
+    private String createdByName;
+    private String criterionName;
+    private String unitLabel;
+
     public int getExpenseId() { return expenseId; }
     public void setExpenseId(int expenseId) { this.expenseId = expenseId; }
 
@@ -91,4 +97,16 @@ public class Expense {
 
     public Timestamp getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Timestamp updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getPaidByName() { return paidByName; }
+    public void setPaidByName(String paidByName) { this.paidByName = paidByName; }
+
+    public String getCreatedByName() { return createdByName; }
+    public void setCreatedByName(String createdByName) { this.createdByName = createdByName; }
+
+    public String getCriterionName() { return criterionName; }
+    public void setCriterionName(String criterionName) { this.criterionName = criterionName; }
+
+    public String getUnitLabel() { return unitLabel; }
+    public void setUnitLabel(String unitLabel) { this.unitLabel = unitLabel; }
 }

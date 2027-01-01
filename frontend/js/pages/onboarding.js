@@ -10,6 +10,17 @@
 
     document.getElementById('brand-logo').innerHTML = icons.get('logo');
     document.getElementById('auth-illustration').innerHTML = icons.HOUSE_ILLUSTRATION;
+    const themeBtn = document.getElementById('auth-theme-toggle');
+    if (themeBtn) {
+        const syncTheme = () => {
+            const isDark = storage.getTheme() === 'dark';
+            themeBtn.innerHTML = icons.get(isDark ? 'sun' : 'moon');
+            themeBtn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+            themeBtn.setAttribute('title', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+        };
+        syncTheme();
+        themeBtn.addEventListener('click', () => { storage.toggleTheme(); syncTheme(); });
+    }
     if (!api.isMock()) {
         document.getElementById('demo-code-hint').textContent = 'Ask your household Admin for an active invite code.';
     }
@@ -21,6 +32,24 @@
             return;
         }
         document.getElementById('onboard-greeting').textContent = `Welcome, ${fmt.firstName(res.data.fullName)}`;
+
+        const past = Array.isArray(res.data.pastHouseholds) ? res.data.pastHouseholds : [];
+        if (past.length) {
+            const card = document.getElementById('past-households-card');
+            const list = document.getElementById('past-households-list');
+            card.classList.remove('hidden');
+            list.innerHTML = past.map((ph) => `
+                <div class="stack-item">
+                    <div>
+                        <div class="text-sm font-bold">${fmt.escapeHtml(ph.householdName)}</div>
+                        <div class="text-xs text-subtle">
+                            Status: ${fmt.escapeHtml(ph.status)}${ph.leftAt ? ` · Left ${fmt.fullDate(ph.leftAt)}` : ''}
+                        </div>
+                    </div>
+                    <a class="btn btn-sm btn-secondary" href="history.html?householdId=${ph.householdId}&readonly=1">View history</a>
+                </div>
+            `).join('');
+        }
     } catch (_err) {
         window.location.replace('login.html');
         return;

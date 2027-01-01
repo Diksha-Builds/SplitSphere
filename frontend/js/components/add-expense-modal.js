@@ -46,7 +46,11 @@ window.SplitSphereExpenseModal = (function () {
             return `<option value="${m.userId}" ${selected}>${fmt.escapeHtml(label)}</option>`;
         }).join('');
 
-        const methodsAll = [...c.SPLIT_METHODS.M2_STANDARD, ...c.SPLIT_METHODS.M3_FAIRNESS];
+        const methodsAll = isEdit && expense && expense.splitModule === 'M3_FAIRNESS'
+            ? [...c.SPLIT_METHODS.M3_FAIRNESS]
+            : isEdit
+                ? [...c.SPLIT_METHODS.M2_STANDARD]
+                : [...c.SPLIT_METHODS.M2_STANDARD, ...c.SPLIT_METHODS.M3_FAIRNESS];
 
         const bodyHtml = `
             <form id="expense-modal-form" class="flex flex-col gap-4" novalidate>
@@ -150,13 +154,17 @@ window.SplitSphereExpenseModal = (function () {
 
         function renderCriteriaSelect() {
             const matching = criteria.filter((cr) => cr.criterionType === selectedMethod);
-            const list = matching.length ? matching : criteria;
-            if (list.length && !list.some((cr) => cr.criterionId === Number(selectedCriterionId))) {
-                selectedCriterionId = list[0].criterionId;
+            if (matching.length && !matching.some((cr) => cr.criterionId === Number(selectedCriterionId))) {
+                selectedCriterionId = matching[0].criterionId;
             }
-            critSelect.innerHTML = list.length
-                ? list.map((cr) => `<option value="${cr.criterionId}" ${cr.criterionId === Number(selectedCriterionId) ? 'selected' : ''}>${fmt.escapeHtml(cr.criterionName)} (${fmt.escapeHtml(cr.unitLabel)})</option>`).join('')
-                : '<option value="">No criteria yet — create one</option>';
+            if (matching.length) {
+                critSelect.innerHTML = matching.map((cr) => `<option value="${cr.criterionId}" ${cr.criterionId === Number(selectedCriterionId) ? 'selected' : ''}>${fmt.escapeHtml(cr.criterionName)} (${fmt.escapeHtml(cr.unitLabel)})</option>`).join('');
+            } else if (expense && expense.criterionId && expense.splitMethod === selectedMethod) {
+                critSelect.innerHTML = `<option value="${expense.criterionId}" selected>${fmt.escapeHtml(expense.criterionName || 'Current criterion')}${expense.unitLabel ? ` (${fmt.escapeHtml(expense.unitLabel)})` : ''}</option>`;
+            } else {
+                selectedCriterionId = null;
+                critSelect.innerHTML = `<option value="">No ${selectedMethod === 'DAYS_STAYED' ? 'Days stayed' : 'Custom usage'} criteria yet — create one</option>`;
+            }
         }
 
         function currentCriterionUnit() {
@@ -427,6 +435,10 @@ window.SplitSphereExpenseModal = (function () {
             const isFairness = c.SPLIT_METHODS.M3_FAIRNESS.includes(selectedMethod);
             if (isFairness) {
                 payload.criterionId = Number(critSelect.value) || null;
+                if (!payload.criterionId) {
+                    alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>Select or create a matching fairness criterion for this split method.</span></div>`;
+                    return;
+                }
             }
 
             const saveBtn = el.querySelector('#exp-save-btn');
@@ -449,7 +461,7 @@ window.SplitSphereExpenseModal = (function () {
                 if (window.SplitSphereLayout) window.SplitSphereLayout.refreshUnreadBadge();
                 if (typeof onSaved === 'function') onSaved(res.data);
             } catch (err) {
-                alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(err.message)}</span></div>`;
+                alertEl.innerHTML = `<div class="alert alert-danger">${icons.get('alert')}<span>${fmt.escapeHtml(fmt.formatErrorSummary(err))}</span></div>`;
             } finally {
                 saveBtn.disabled = false;
             }

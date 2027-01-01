@@ -11,14 +11,23 @@
     const layout = window.SplitSphereLayout;
     const toast = window.SplitSphereToast;
 
-    const ctx = await layout.init({ activePage: 'history', breadcrumb: 'History', showMonthSwitcher: true });
+    const ctx = await layout.init({ activePage: 'history', breadcrumb: 'History', showMonthSwitcher: true, allowHistorical: true });
     if (!ctx) return;
 
-    const { session, household } = ctx;
+    const { session, household, isHistoricalView, historicalMembership } = ctx;
     let members = [];
     let mode = 'transactions';
     let txFilter = 'all';
     let auditPage = 1;
+
+    if (isHistoricalView) {
+        const subEl = document.getElementById('history-subtitle');
+        const endedStr = historicalMembership && historicalMembership.leftAt ? fmt.fullDate(historicalMembership.leftAt) : 'departure';
+        const banner = document.createElement('div');
+        banner.className = 'alert alert-info';
+        banner.innerHTML = `${icons.get('info')}<span><strong>Read-only historical view:</strong> Showing records from ${fmt.escapeHtml(household.householdName)} created up to ${fmt.escapeHtml(endedStr)}. You cannot create, modify, or view future expenses.</span>`;
+        subEl.closest('.page-header').insertAdjacentElement('afterend', banner);
+    }
 
     document.getElementById('audit-entity').innerHTML =
         `<option value="">All entities</option>` +
@@ -30,11 +39,10 @@
         document.getElementById('tx-period-label').textContent = fmt.monthLabel(period.year, period.month);
 
         try {
-            const [memRes, expRes, stRes, optRes] = await Promise.all([
+            const [memRes, expRes, stRes] = await Promise.all([
                 api.listMembers(household.householdId),
                 api.listExpenses(household.householdId, { year: period.year, month: period.month }),
-                api.listSettlements(household.householdId),
-                api.getOptimization(household.householdId)
+                api.listSettlements(household.householdId)
             ]);
             members = memRes.data || [];
             const expenses = expRes.data || [];
@@ -43,7 +51,6 @@
                 const [sy, sm] = s.paidDate.split('-').map(Number);
                 return sy === period.year && sm === period.month;
             });
-            const pendingSuggested = (optRes.data && optRes.data.optimizedTransfers || []).filter((t) => t.fromUserId === session.userId);
 
             const rows = [];
             if (txFilter === 'all' || txFilter === 'expenses') {
@@ -54,8 +61,9 @@
                         id: e.expenseId,
                         icon: cat.icon,
                         title: e.description,
+                        notes: e.notes || '',
                         type: e.expenseType === 'ADJUSTMENT' ? 'Adjustment' : 'Expense',
-                        paidBy: fmt.firstName(e.paidByName),
+                        paidBy: fmt.firstName(e.paidByName || 'Member'),
                         dateLabel: fmt.fullDate(e.expenseDate),
                         sortDate: e.expenseDate,
                         amount: e.totalAmount,
@@ -78,22 +86,6 @@
                         status: s.status
                     });
                 });
-                if (!settlements.length) {
-                    pendingSuggested.forEach((t) => {
-                        rows.push({
-                            kind: 'pending-link',
-                            payeeId: t.toUserId,
-                            amount: t.suggestedAmount,
-                            icon: 'swap',
-                            title: `Payment to ${fmt.firstName(t.toName)}`,
-                            type: 'Payment',
-                            paidBy: fmt.firstName(t.fromName),
-                            dateLabel: '—',
-                            sortDate: '0000-00-00',
-                            status: 'PENDING'
-                        });
-                    });
-                }
             }
 
             const filterLabels = { all: 'All activity', expenses: 'Expenses only', payments: 'Payments only' };
@@ -125,7 +117,10 @@
                                     <td>
                                         <div class="cell-with-icon">
                                             <span class="icon-tile icon-tile-sm">${icons.get(r.icon)}</span>
-                                            <span class="font-semibold">${fmt.escapeHtml(r.title)}</span>
+                                            <div class="min-w-0">
+                                                <div class="font-semibold truncate">${fmt.escapeHtml(r.title)}</div>
+                                                ${r.notes ? `<div class="text-xs text-subtle truncate">${fmt.escapeHtml(r.notes)}</div>` : ''}
+                                            </div>
                                         </div>
                                     </td>
                                     <td class="text-muted">${fmt.escapeHtml(r.type)}</td>
@@ -151,10 +146,8 @@
                             currentUserId: session.userId,
                             onChanged: loadTransactions
                         });
-                    } else if (row.kind === 'settlement') {
+                    } else if (row.kind === 'settlement' && !isHistoricalView) {
                         window.location.href = 'settlements.html';
-                    } else if (row.kind === 'pending-link') {
-                        window.location.href = `settle-up.html?payeeId=${row.payeeId}&amount=${row.amount}`;
                     }
                 });
             });
@@ -183,7 +176,11 @@
                 page: auditPage,
                 size: 10
             });
-            const { items, total, page, size } = res.data;
+            const data = res.data || {};
+            const items = data.items || [];
+            const total = data.totalItems !== undefined ? data.totalItems : (data.total || 0);
+            const page = data.page || 1;
+            const size = data.size || 10;
             const body = document.getElementById('audit-body');
             if (!items.length) {
                 body.innerHTML = `<div class="empty-state"><span class="icon-tile">${icons.get('search')}</span><div class="font-semibold">No matching audit entries</div><p class="text-xs text-subtle">Try clearing your search or entity filter.</p></div>`;
@@ -197,7 +194,7 @@
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="badge badge-lavender" style="font-size:10px;">${fmt.escapeHtml(a.entityType)}</span>
-                                    <span class="text-sm font-semibold">${fmt.escapeHtml(a.description)}</span>
+                                    <span class="text-sm font-semibold">${fmt.escapeHtml(a.summary || a.description || a.actionType)}</span>
                                 </div>
                                 <div class="text-xs text-subtle mt-1">By ${fmt.escapeHtml(fmt.firstName(a.actorName))} · ${fmt.dateTime(a.createdAt)}</div>
                             </div>

@@ -55,66 +55,69 @@ window.SplitSphereIcons = (function () {
         sparkles: svg('<path d="m12 3-1.5 4.5L6 9l4.5 1.5L12 15l1.5-4.5L18 9l-4.5-1.5z"/><path d="m19 16-.8 2.2L16 19l2.2.8L19 22l.8-2.2L22 19l-2.2-.8z"/>'),
         search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
         file: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
-        sliders: svg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>')
+        sliders: svg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+        sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'),
+        moon: svg('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'),
+        eye2: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')
     });
 
     const HOUSE_ILLUSTRATION = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 250" class="auth-illustration" aria-hidden="true">
-        <line x1="20" y1="220" x2="400" y2="220" stroke="#9278B5" stroke-width="2" stroke-linecap="round"/>
+        <line x1="20" y1="220" x2="400" y2="220" stroke="var(--lav-400)" stroke-width="2" stroke-linecap="round"/>
         <!-- Sparkles -->
-        <path d="M84 110l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#BDA5DC"/>
-        <path d="M332 108l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#BDA5DC"/>
-        <circle cx="102" cy="96" r="4" fill="#DCCBF0"/>
-        <circle cx="310" cy="84" r="3.5" fill="#DCCBF0"/>
+        <path d="M84 110l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="var(--lav-300)"/>
+        <path d="M332 108l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="var(--lav-300)"/>
+        <circle cx="102" cy="96" r="4" fill="var(--lav-200)"/>
+        <circle cx="310" cy="84" r="3.5" fill="var(--lav-200)"/>
         <!-- Chimney -->
-        <rect x="256" y="54" width="22" height="46" rx="2" fill="#9278B5"/>
+        <rect x="256" y="54" width="22" height="46" rx="2" fill="var(--lav-400)"/>
         <!-- House Body -->
-        <rect x="116" y="106" width="188" height="114" fill="#FFFFFF" stroke="#9278B5" stroke-width="2.5"/>
+        <rect x="116" y="106" width="188" height="114" fill="var(--color-surface)" stroke="var(--lav-400)" stroke-width="2.5"/>
         <!-- Ground floor lavender band -->
-        <rect x="117" y="182" width="186" height="37" fill="#DCCBF0"/>
+        <rect x="117" y="182" width="186" height="37" fill="var(--lav-200)"/>
         <!-- Roof -->
-        <polygon points="94,110 210,34 326,110" fill="#9278B5"/>
-        <polygon points="122,106 210,48 298,106" fill="#FFFFFF" stroke="#9278B5" stroke-width="2"/>
+        <polygon points="94,110 210,34 326,110" fill="var(--lav-400)"/>
+        <polygon points="122,106 210,48 298,106" fill="var(--color-surface)" stroke="var(--lav-400)" stroke-width="2"/>
         <!-- Attic window -->
-        <circle cx="210" cy="83" r="13" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="210" y1="70" x2="210" y2="96" stroke="#9278B5" stroke-width="1.5"/>
-        <line x1="197" y1="83" x2="223" y2="83" stroke="#9278B5" stroke-width="1.5"/>
+        <circle cx="210" cy="83" r="13" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="210" y1="70" x2="210" y2="96" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <line x1="197" y1="83" x2="223" y2="83" stroke="var(--lav-400)" stroke-width="1.5"/>
         <!-- Upper arch windows -->
-        <path d="M138 142 v-14 a12 12 0 0 1 24 0 v14 z" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="150" y1="116" x2="150" y2="142" stroke="#9278B5" stroke-width="1.5"/>
-        <line x1="138" y1="129" x2="162" y2="129" stroke="#9278B5" stroke-width="1.5"/>
-        <path d="M198 142 v-14 a12 12 0 0 1 24 0 v14 z" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="210" y1="116" x2="210" y2="142" stroke="#9278B5" stroke-width="1.5"/>
-        <line x1="198" y1="129" x2="222" y2="129" stroke="#9278B5" stroke-width="1.5"/>
-        <path d="M258 142 v-14 a12 12 0 0 1 24 0 v14 z" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="270" y1="116" x2="270" y2="142" stroke="#9278B5" stroke-width="1.5"/>
-        <line x1="258" y1="129" x2="282" y2="129" stroke="#9278B5" stroke-width="1.5"/>
+        <path d="M138 142 v-14 a12 12 0 0 1 24 0 v14 z" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="150" y1="116" x2="150" y2="142" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <line x1="138" y1="129" x2="162" y2="129" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <path d="M198 142 v-14 a12 12 0 0 1 24 0 v14 z" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="210" y1="116" x2="210" y2="142" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <line x1="198" y1="129" x2="222" y2="129" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <path d="M258 142 v-14 a12 12 0 0 1 24 0 v14 z" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="270" y1="116" x2="270" y2="142" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <line x1="258" y1="129" x2="282" y2="129" stroke="var(--lav-400)" stroke-width="1.5"/>
         <!-- Middle windows -->
-        <rect x="138" y="156" width="24" height="22" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="150" y1="156" x2="150" y2="178" stroke="#9278B5" stroke-width="1.5"/>
-        <rect x="198" y="156" width="24" height="22" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="210" y1="156" x2="210" y2="178" stroke="#9278B5" stroke-width="1.5"/>
-        <rect x="258" y="156" width="24" height="22" fill="#EDE5F7" stroke="#9278B5" stroke-width="2"/>
-        <line x1="270" y1="156" x2="270" y2="178" stroke="#9278B5" stroke-width="1.5"/>
+        <rect x="138" y="156" width="24" height="22" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="150" y1="156" x2="150" y2="178" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <rect x="198" y="156" width="24" height="22" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="210" y1="156" x2="210" y2="178" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <rect x="258" y="156" width="24" height="22" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="270" y1="156" x2="270" y2="178" stroke="var(--lav-400)" stroke-width="1.5"/>
         <!-- Ground windows -->
-        <rect x="138" y="191" width="24" height="20" fill="#FFFFFF" stroke="#9278B5" stroke-width="2"/>
-        <line x1="150" y1="191" x2="150" y2="211" stroke="#9278B5" stroke-width="1.5"/>
-        <rect x="258" y="191" width="24" height="20" fill="#FFFFFF" stroke="#9278B5" stroke-width="2"/>
-        <line x1="270" y1="191" x2="270" y2="211" stroke="#9278B5" stroke-width="1.5"/>
+        <rect x="138" y="191" width="24" height="20" fill="var(--color-surface)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="150" y1="191" x2="150" y2="211" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <rect x="258" y="191" width="24" height="20" fill="var(--color-surface)" stroke="var(--lav-400)" stroke-width="2"/>
+        <line x1="270" y1="191" x2="270" y2="211" stroke="var(--lav-400)" stroke-width="1.5"/>
         <!-- Door -->
-        <path d="M194 220 v-20 a16 16 0 0 1 32 0 v20 z" fill="#9278B5"/>
-        <circle cx="218" cy="204" r="2.2" fill="#EDE5F7"/>
+        <path d="M194 220 v-20 a16 16 0 0 1 32 0 v20 z" fill="var(--lav-400)"/>
+        <circle cx="218" cy="204" r="2.2" fill="var(--lav-100)"/>
         <!-- Plant -->
-        <polygon points="58,196 84,196 80,220 62,220" fill="#DCCBF0" stroke="#9278B5" stroke-width="1.8"/>
-        <path d="M71 196 Q60 176 52 162 M71 196 Q70 172 68 152 M71 196 Q82 174 90 162" stroke="#9278B5" stroke-width="2" fill="none"/>
-        <ellipse cx="52" cy="160" rx="6" ry="12" transform="rotate(-24 52 160)" fill="#BDA5DC"/>
-        <ellipse cx="68" cy="150" rx="6" ry="13" fill="#DCCBF0" stroke="#9278B5" stroke-width="1.5"/>
-        <ellipse cx="90" cy="160" rx="6" ry="12" transform="rotate(24 90 160)" fill="#BDA5DC"/>
+        <polygon points="58,196 84,196 80,220 62,220" fill="var(--lav-200)" stroke="var(--lav-400)" stroke-width="1.8"/>
+        <path d="M71 196 Q60 176 52 162 M71 196 Q70 172 68 152 M71 196 Q82 174 90 162" stroke="var(--lav-400)" stroke-width="2" fill="none"/>
+        <ellipse cx="52" cy="160" rx="6" ry="12" transform="rotate(-24 52 160)" fill="var(--lav-300)"/>
+        <ellipse cx="68" cy="150" rx="6" ry="13" fill="var(--lav-200)" stroke="var(--lav-400)" stroke-width="1.5"/>
+        <ellipse cx="90" cy="160" rx="6" ry="12" transform="rotate(24 90 160)" fill="var(--lav-300)"/>
         <!-- Books -->
-        <rect x="318" y="208" width="54" height="12" rx="4" fill="#BDA5DC" stroke="#51416C" stroke-width="1.4"/>
-        <rect x="322" y="196" width="50" height="12" rx="4" fill="#EDE5F7" stroke="#9278B5" stroke-width="1.4"/>
-        <rect x="316" y="184" width="56" height="12" rx="4" fill="#DCCBF0" stroke="#9278B5" stroke-width="1.4"/>
-        <rect x="324" y="172" width="46" height="12" rx="4" fill="#FFFFFF" stroke="#9278B5" stroke-width="1.4"/>
+        <rect x="318" y="208" width="54" height="12" rx="4" fill="var(--lav-300)" stroke="var(--plum-900)" stroke-width="1.4"/>
+        <rect x="322" y="196" width="50" height="12" rx="4" fill="var(--lav-100)" stroke="var(--lav-400)" stroke-width="1.4"/>
+        <rect x="316" y="184" width="56" height="12" rx="4" fill="var(--lav-200)" stroke="var(--lav-400)" stroke-width="1.4"/>
+        <rect x="324" y="172" width="46" height="12" rx="4" fill="var(--color-surface)" stroke="var(--lav-400)" stroke-width="1.4"/>
     </svg>`;
 
     function get(name) {

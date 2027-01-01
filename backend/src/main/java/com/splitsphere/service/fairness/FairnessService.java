@@ -329,9 +329,9 @@ public class FairnessService {
         if (req.totalAmount == null
                 || req.totalAmount.compareTo(BigDecimal.ZERO) <= 0
                 || req.totalAmount.scale() > 2
-                || req.totalAmount.precision() > 10) {
+                || req.totalAmount.compareTo(new BigDecimal("99999999.99")) > 0) {
             throw new ValidationException("totalAmount", "INVALID_AMOUNT",
-                    "Amount must be positive, have at most 2 decimal places and fit DECIMAL(10,2).");
+                    "Amount must be between ₹0.01 and ₹9,99,99,999.99 with at most 2 decimal places.");
         }
         if (req.paidBy == null || req.paidBy <= 0) {
             throw new ValidationException("paidBy", "INVALID_PAYER", "A valid payer user ID is required.");

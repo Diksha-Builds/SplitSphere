@@ -38,13 +38,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public class SettlementService {
 
     private static final BigDecimal ZERO = new BigDecimal("0.00");
-    private static final Set<String> PAYMENT_METHODS = Set.of("UPI", "BANK_TRANSFER", "CASH", "OTHER");
-    private static final Set<String> SOURCE_TYPES = Set.of("MANUAL", "OPTIMIZED_SUGGESTION");
-    private static final Set<String> ALLOCATION_ROLES = Set.of("DIRECT", "DEBTOR_OFFSET", "CREDITOR_OFFSET");
+    private static final Pattern UTR_PATTERN = Pattern.compile("^\\d{12}$");
+    private static final Set<String> PAYMENT_METHODS = Set.of("UPI", "CASH");
+    private static final Set<String> SOURCE_TYPES = Set.of("MANUAL");
+    private static final Set<String> ALLOCATION_ROLES = Set.of("DIRECT");
     private static final Set<String> SETTLEMENT_STATUSES = Set.of(
             "AWAITING_PROOF", "PENDING", "VERIFIED", "REJECTED", "CANCELLED");
 
@@ -150,6 +152,51 @@ public class SettlementService {
             Integer payeeId,
             int page,
             int size) throws SQLException {
+        return listSettlements(householdId, statusFilter, payerId, payeeId, null, page, size);
+    }
+
+    public List<SettlementDtos.SettlementResponse> listSettlements(
+            int householdId,
+            String statusFilter,
+            Integer payerId,
+            Integer payeeId,
+            Integer restrictedParticipantUserId,
+            List<HouseholdMemberDao.MembershipPeriod> historicalPeriods,
+            int page,
+            int size) throws SQLException {
+        String status = null;
+        if (statusFilter != null && !statusFilter.isBlank()) {
+            status = statusFilter.trim().toUpperCase(Locale.ROOT);
+            if (!SETTLEMENT_STATUSES.contains(status)) {
+                throw new ValidationException("status", "INVALID_STATUS", "Invalid settlement status filter.");
+            }
+        }
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int offset = (safePage - 1) * safeSize;
+
+        try (Connection conn = DBConnection.getConnection()) {
+            List<Settlement> rows = settlementDao.findByHouseholdFiltered(
+                    conn, householdId, status, payerId, payeeId, restrictedParticipantUserId, historicalPeriods, offset, safeSize);
+            List<SettlementDtos.SettlementResponse> result = new ArrayList<>(rows.size());
+            for (Settlement s : rows) {
+                SettlementDtos.SettlementResponse r = toResponse(s);
+                r.allocations = mapAllocations(allocationDao.findBySettlementId(conn, s.getSettlementId()));
+                r.latestProofStatus = proofDao.findLatestStatusBySettlementId(conn, s.getSettlementId()).orElse(null);
+                result.add(r);
+            }
+            return result;
+        }
+    }
+
+    public List<SettlementDtos.SettlementResponse> listSettlements(
+            int householdId,
+            String statusFilter,
+            Integer payerId,
+            Integer payeeId,
+            java.sql.Timestamp historicalCutoff,
+            int page,
+            int size) throws SQLException {
 
         String status = null;
         if (statusFilter != null && !statusFilter.isBlank()) {
@@ -164,7 +211,7 @@ public class SettlementService {
 
         try (Connection conn = DBConnection.getConnection()) {
             List<Settlement> rows = settlementDao.findByHouseholdFiltered(
-                    conn, householdId, status, payerId, payeeId, offset, safeSize);
+                    conn, householdId, status, payerId, payeeId, historicalCutoff, offset, safeSize);
             List<SettlementDtos.SettlementResponse> result = new ArrayList<>(rows.size());
             for (Settlement s : rows) {
                 SettlementDtos.SettlementResponse r = toResponse(s);
@@ -178,10 +225,48 @@ public class SettlementService {
 
     public SettlementDtos.SettlementResponse getSettlementDetail(
             int householdId, int settlementId) throws SQLException {
+        return getSettlementDetail(householdId, settlementId, null);
+    }
+
+    public SettlementDtos.SettlementResponse getSettlementDetail(
+            int householdId,
+            int settlementId,
+            Integer restrictedParticipantUserId,
+            List<HouseholdMemberDao.MembershipPeriod> historicalPeriods) throws SQLException {
         try (Connection conn = DBConnection.getConnection()) {
             Settlement s = settlementDao.findByIdAndHousehold(conn, settlementId, householdId)
                     .orElseThrow(() -> new NotFoundException("settlementId", "SETTLEMENT_NOT_FOUND",
                             "Settlement not found in this household."));
+            if (restrictedParticipantUserId != null
+                    && s.getPayerId() != restrictedParticipantUserId
+                    && s.getPayeeId() != restrictedParticipantUserId) {
+                throw new ForbiddenException("SETTLEMENT_ACCESS_DENIED",
+                        "Former members can only view their own payments.");
+            }
+            if (historicalPeriods != null
+                    && !com.splitsphere.dao.ExpenseDao.isTimestampInPeriods(s.getCreatedAt(), historicalPeriods)) {
+                throw new ForbiddenException("OUTSIDE_MEMBERSHIP_PERIOD",
+                        "Former members cannot view settlements created outside their membership period(s).");
+            }
+            SettlementDtos.SettlementResponse r = toResponse(s);
+            r.allocations = mapAllocations(allocationDao.findBySettlementId(conn, settlementId));
+            List<PaymentProof> proofs = proofDao.findBySettlementId(conn, settlementId);
+            r.proofs = mapProofs(proofs);
+            r.latestProofStatus = proofs.isEmpty() ? null : proofs.get(0).getReviewStatus();
+            return r;
+        }
+    }
+
+    public SettlementDtos.SettlementResponse getSettlementDetail(
+            int householdId, int settlementId, java.sql.Timestamp historicalCutoff) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            Settlement s = settlementDao.findByIdAndHousehold(conn, settlementId, householdId)
+                    .orElseThrow(() -> new NotFoundException("settlementId", "SETTLEMENT_NOT_FOUND",
+                            "Settlement not found in this household."));
+            if (historicalCutoff != null && s.getCreatedAt() != null && s.getCreatedAt().after(historicalCutoff)) {
+                throw new ForbiddenException("OUTSIDE_MEMBERSHIP_PERIOD",
+                        "Former members cannot view settlements created after their membership ended.");
+            }
             SettlementDtos.SettlementResponse r = toResponse(s);
             r.allocations = mapAllocations(allocationDao.findBySettlementId(conn, settlementId));
             List<PaymentProof> proofs = proofDao.findBySettlementId(conn, settlementId);
@@ -206,8 +291,10 @@ public class SettlementService {
                 ? Settlement.SOURCE_MANUAL
                 : req.sourceType.trim().toUpperCase(Locale.ROOT);
         LocalDate paidDate = parseDate(req.paidDate);
-        String transactionRef = trimOrNull(req.transactionRef);
+        String transactionRef = validateUtr(paymentMethod, req.transactionRef);
         String payerNotes = trimOrNull(req.payerNotes);
+        boolean isCash = Settlement.METHOD_CASH.equals(paymentMethod);
+        String initialStatus = isCash ? Settlement.STATUS_PENDING : Settlement.STATUS_AWAITING_PROOF;
 
         Connection conn = null;
         try {
@@ -256,26 +343,16 @@ public class SettlementService {
                             "Cannot allocate settlement against a self-paid split (" + item.splitId + ").");
                 }
 
-                if (SettlementAllocation.ROLE_DIRECT.equals(role)) {
-                    if (locked.debtorUserId() != payer.getUserId() || locked.creditorUserId() != payee.getUserId()) {
-                        throw new ValidationException("allocations", "ROLE_MISMATCH",
-                                "DIRECT allocation split " + item.splitId
-                                        + " must belong to payer as debtor and payee as creditor.");
-                    }
-                    directSum = directSum.add(allocAmt);
-                } else if (SettlementAllocation.ROLE_DEBTOR_OFFSET.equals(role)) {
-                    if (locked.debtorUserId() != payer.getUserId()) {
-                        throw new ValidationException("allocations", "ROLE_MISMATCH",
-                                "DEBTOR_OFFSET split " + item.splitId + " must have payer as debtor.");
-                    }
-                    debtorOffsetSum = debtorOffsetSum.add(allocAmt);
-                } else if (SettlementAllocation.ROLE_CREDITOR_OFFSET.equals(role)) {
-                    if (locked.creditorUserId() != payee.getUserId()) {
-                        throw new ValidationException("allocations", "ROLE_MISMATCH",
-                                "CREDITOR_OFFSET split " + item.splitId + " must have payee as creditor.");
-                    }
-                    creditorOffsetSum = creditorOffsetSum.add(allocAmt);
+                if (!SettlementAllocation.ROLE_DIRECT.equals(role)) {
+                    throw new ValidationException("allocations", "OFFSET_NOT_SUPPORTED",
+                            "Only DIRECT allocations are supported. Offset allocations are disabled.");
                 }
+                if (locked.debtorUserId() != payer.getUserId() || locked.creditorUserId() != payee.getUserId()) {
+                    throw new ValidationException("allocations", "ROLE_MISMATCH",
+                            "DIRECT allocation split " + item.splitId
+                                    + " must belong to payer as debtor and payee as creditor.");
+                }
+                directSum = directSum.add(allocAmt);
             }
 
             // Validate remaining available balance per split (summing across roles if same split appears twice)
@@ -298,6 +375,11 @@ public class SettlementService {
             // Validate sum conservation
             validateAllocationSums(sourceType, amount, directSum, debtorOffsetSum, creditorOffsetSum);
 
+            if (transactionRef != null && settlementDao.existsByTransactionRef(conn, transactionRef)) {
+                throw new ConflictException("transactionRef", "DUPLICATE_UTR",
+                        "This UTR number has already been used for another payment.");
+            }
+
             Settlement settlement = new Settlement();
             settlement.setHouseholdId(householdId);
             settlement.setPayerId(payer.getUserId());
@@ -306,7 +388,7 @@ public class SettlementService {
             settlement.setPaymentMethod(paymentMethod);
             settlement.setTransactionRef(transactionRef);
             settlement.setSourceType(sourceType);
-            settlement.setStatus(Settlement.STATUS_AWAITING_PROOF);
+            settlement.setStatus(initialStatus);
             settlement.setPayerNotes(payerNotes);
             settlement.setPaidDate(Date.valueOf(paidDate));
 
@@ -318,7 +400,7 @@ public class SettlementService {
                 alloc.setSplitId(item.splitId);
                 alloc.setAllocationRole(normalizeRole(item.allocationRole));
                 alloc.setAllocatedAmount(item.allocatedAmount.setScale(2, RoundingMode.UNNECESSARY));
-                alloc.setAllocationStatus(Settlement.STATUS_AWAITING_PROOF);
+                alloc.setAllocationStatus(initialStatus);
                 allocationDao.insert(conn, alloc);
             }
 
@@ -328,7 +410,7 @@ public class SettlementService {
                     "SETTLEMENT",
                     settlementId,
                     "CREATE",
-                    payer.getFullName() + " initiated a settlement of ₹" + amount.toPlainString()
+                    payer.getFullName() + " initiated a " + paymentMethod + " settlement of ₹" + amount.toPlainString()
                             + " to " + payee.getFullName() + " (" + sourceType + ").",
                     null,
                     JsonUtil.toJson(Map.of(
@@ -336,9 +418,23 @@ public class SettlementService {
                             "payerId", payer.getUserId(),
                             "payeeId", payee.getUserId(),
                             "amount", amount,
-                            "status", Settlement.STATUS_AWAITING_PROOF
+                            "paymentMethod", paymentMethod,
+                            "status", initialStatus
                     ))
             ));
+
+            if (isCash) {
+                Notification n = new Notification(
+                        householdId,
+                        payee.getUserId(),
+                        Notification.TYPE_SETTLEMENT_PENDING,
+                        "Cash Payment Recorded",
+                        payer.getFullName() + " recorded a cash payment of ₹" + amount.toPlainString()
+                                + ". Please verify receipt (no proof required)."
+                );
+                n.setSettlementId(settlementId);
+                notificationDao.insert(conn, n);
+            }
 
             Settlement created = settlementDao.findByIdAndHousehold(conn, settlementId, householdId)
                     .orElseThrow(() -> new IllegalStateException("Created settlement could not be reloaded."));
@@ -433,7 +529,7 @@ public class SettlementService {
             }
             if (!Settlement.STATUS_PENDING.equals(s.getStatus())) {
                 throw new ConflictException("status", "INVALID_STATUS_TRANSITION",
-                        "Only PENDING settlements with uploaded proof can be verified.");
+                        "Only PENDING settlements can be verified.");
             }
 
             settlementDao.updateReview(conn, settlementId, Settlement.STATUS_VERIFIED, sessionUserId, note);
@@ -508,7 +604,7 @@ public class SettlementService {
             }
             if (!Settlement.STATUS_PENDING.equals(s.getStatus())) {
                 throw new ConflictException("status", "INVALID_STATUS_TRANSITION",
-                        "Only PENDING settlements with uploaded proof can be rejected.");
+                        "Only PENDING settlements can be rejected.");
             }
 
             settlementDao.updateReview(conn, settlementId, Settlement.STATUS_REJECTED, sessionUserId, note);
@@ -572,30 +668,48 @@ public class SettlementService {
         boolean hasDebtor = debtorOffsetSum.compareTo(BigDecimal.ZERO) > 0;
         boolean hasCreditor = creditorOffsetSum.compareTo(BigDecimal.ZERO) > 0;
 
-        if (Settlement.SOURCE_MANUAL.equals(sourceType)) {
-            if (!hasDirect || hasDebtor || hasCreditor) {
-                throw new ValidationException("allocations", "INVALID_ALLOCATION_ROLE",
-                        "MANUAL settlements must contain only DIRECT allocations.");
-            }
-            if (directSum.compareTo(amount) != 0) {
-                throw new ValidationException("allocations", "ALLOCATION_SUM_MISMATCH",
-                        "Sum of DIRECT allocations must equal the settlement amount.");
-            }
-        } else {
-            // OPTIMIZED_SUGGESTION supports DIRECT, paired DEBTOR_OFFSET + CREDITOR_OFFSET, or both combined
-            if (debtorOffsetSum.compareTo(creditorOffsetSum) != 0) {
-                throw new ValidationException("allocations", "ALLOCATION_SUM_MISMATCH",
-                        "DEBTOR_OFFSET and CREDITOR_OFFSET totals must match.");
-            }
-            if (directSum.add(debtorOffsetSum).compareTo(amount) != 0) {
-                throw new ValidationException("allocations", "ALLOCATION_SUM_MISMATCH",
-                        "Sum of DIRECT plus offset allocations must equal the settlement amount.");
-            }
-            if (!hasDirect && !hasDebtor && !hasCreditor) {
-                throw new ValidationException("allocations", "ALLOCATIONS_REQUIRED",
-                        "At least one valid allocation is required.");
-            }
+        if (!Settlement.SOURCE_MANUAL.equals(sourceType)) {
+            throw new ValidationException("sourceType", "INVALID_SOURCE_TYPE",
+                    "Only MANUAL settlements with DIRECT allocations are supported.");
         }
+        if (!hasDirect || hasDebtor || hasCreditor) {
+            throw new ValidationException("allocations", "INVALID_ALLOCATION_ROLE",
+                    "Only DIRECT allocations are supported. Offset allocations are disabled.");
+        }
+        if (directSum.compareTo(amount) != 0) {
+            throw new ValidationException("allocations", "ALLOCATION_SUM_MISMATCH",
+                    "Sum of DIRECT allocations must equal the settlement amount.");
+        }
+    }
+
+    public static String validateNewPaymentMethod(String rawMethod) {
+        String pm = (rawMethod == null || rawMethod.isBlank())
+                ? Settlement.METHOD_UPI
+                : rawMethod.trim().toUpperCase(Locale.ROOT);
+        if (!PAYMENT_METHODS.contains(pm)) {
+            throw new ValidationException("paymentMethod", "INVALID_PAYMENT_METHOD",
+                    "Only UPI and CASH are supported for new payments.");
+        }
+        return pm;
+    }
+
+    public static String validateUtr(String paymentMethod, String rawRef) {
+        String trimmed = rawRef == null ? null : rawRef.trim();
+        if (trimmed != null && trimmed.isEmpty()) {
+            trimmed = null;
+        }
+        if (Settlement.METHOD_UPI.equals(paymentMethod)) {
+            if (trimmed == null || !UTR_PATTERN.matcher(trimmed).matches()) {
+                throw new ValidationException("transactionRef", "INVALID_UTR",
+                        "UPI payments require a valid 12-digit UTR number.");
+            }
+            return trimmed;
+        }
+        if (trimmed != null && trimmed.length() > 100) {
+            throw new ValidationException("transactionRef", "INVALID_LENGTH",
+                    "transactionRef must not exceed 100 characters.");
+        }
+        return trimmed;
     }
 
     private void validateCreateRequest(int sessionUserId, SettlementDtos.CreateSettlementRequest req) {
@@ -614,32 +728,23 @@ public class SettlementService {
         if (req.amount == null
                 || req.amount.compareTo(BigDecimal.ZERO) <= 0
                 || req.amount.scale() > 2
-                || req.amount.precision() > 10) {
+                || req.amount.compareTo(new BigDecimal("99999999.99")) > 0) {
             throw new ValidationException("amount", "INVALID_AMOUNT",
-                    "Settlement amount must be positive, have at most 2 decimal places and fit DECIMAL(10,2).");
+                    "Settlement amount must be between ₹0.01 and ₹9,99,99,999.99 with at most 2 decimal places.");
         }
-        if (req.paymentMethod != null && !req.paymentMethod.isBlank()) {
-            String pm = req.paymentMethod.trim().toUpperCase(Locale.ROOT);
-            if (!PAYMENT_METHODS.contains(pm)) {
-                throw new ValidationException("paymentMethod", "INVALID_PAYMENT_METHOD",
-                        "paymentMethod must be UPI, BANK_TRANSFER, CASH, or OTHER.");
-            }
-        }
+        String pm = validateNewPaymentMethod(req.paymentMethod);
+        validateUtr(pm, req.transactionRef);
         if (req.sourceType != null && !req.sourceType.isBlank()) {
             String st = req.sourceType.trim().toUpperCase(Locale.ROOT);
             if (!SOURCE_TYPES.contains(st)) {
                 throw new ValidationException("sourceType", "INVALID_SOURCE_TYPE",
-                        "sourceType must be MANUAL or OPTIMIZED_SUGGESTION.");
+                        "Only MANUAL settlements are supported. Optimized settlements are disabled.");
             }
         }
         if (req.paidDate == null || req.paidDate.isBlank()) {
             throw new ValidationException("paidDate", "DATE_REQUIRED", "paidDate is required.");
         }
         parseDate(req.paidDate);
-        if (req.transactionRef != null && req.transactionRef.length() > 100) {
-            throw new ValidationException("transactionRef", "INVALID_LENGTH",
-                    "transactionRef must not exceed 100 characters.");
-        }
         if (req.payerNotes != null && req.payerNotes.length() > 300) {
             throw new ValidationException("payerNotes", "INVALID_LENGTH",
                     "payerNotes must not exceed 300 characters.");
@@ -657,9 +762,9 @@ public class SettlementService {
             if (item.allocatedAmount == null
                     || item.allocatedAmount.compareTo(BigDecimal.ZERO) <= 0
                     || item.allocatedAmount.scale() > 2
-                    || item.allocatedAmount.precision() > 10) {
+                    || item.allocatedAmount.compareTo(new BigDecimal("99999999.99")) > 0) {
                 throw new ValidationException("allocations[" + i + "].allocatedAmount", "INVALID_AMOUNT",
-                        "Each allocatedAmount must be positive and have at most 2 decimal places.");
+                        "Each allocatedAmount must be between ₹0.01 and ₹9,99,99,999.99 with at most 2 decimal places.");
             }
             normalizeRole(item.allocationRole);
         }
@@ -671,8 +776,8 @@ public class SettlementService {
         }
         String upper = role.trim().toUpperCase(Locale.ROOT);
         if (!ALLOCATION_ROLES.contains(upper)) {
-            throw new ValidationException("allocationRole", "INVALID_ALLOCATION_ROLE",
-                    "allocationRole must be DIRECT, DEBTOR_OFFSET, or CREDITOR_OFFSET.");
+            throw new ValidationException("allocationRole", "OFFSET_NOT_SUPPORTED",
+                    "Only DIRECT allocations are supported. Offset allocations are disabled.");
         }
         return upper;
     }

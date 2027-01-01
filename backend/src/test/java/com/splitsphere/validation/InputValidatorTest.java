@@ -62,4 +62,21 @@ class InputValidatorTest {
         assertThrows(ValidationException.class, () -> InputValidator.validateInvitationOptions(5, 0));
         assertThrows(ValidationException.class, () -> InputValidator.validateInvitationOptions(5, 366));
     }
+
+    @Test
+    void validateUpiId_requiresValidAndRejectsBlankOrInvalid() {
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId(null));
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId("   "));
+        assertThrows(ValidationException.class, () -> InputValidator.validateProfileUpdate("Diksha", "d@example.com", null, null));
+        assertThrows(ValidationException.class, () -> InputValidator.validateProfileUpdate("Diksha", "d@example.com", null, "   "));
+        assertEquals("diksha.dhage@okaxis", InputValidator.validateUpiId("  diksha.dhage@okaxis  "));
+        assertEquals("9876543210@ybl", InputValidator.validateUpiId("9876543210@ybl"));
+        assertEquals("flat_302-a@ibl", InputValidator.validateUpiId("flat_302-a@ibl"));
+
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId("not-a-upi-id"));
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId("a@ok"));
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId("user@123"));
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId("user name@okhdfcbank"));
+        assertThrows(ValidationException.class, () -> InputValidator.validateUpiId("u".repeat(95) + "@okaxis"));
+    }
 }

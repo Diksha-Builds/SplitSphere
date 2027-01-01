@@ -343,7 +343,24 @@ public class HouseholdService {
             List<MemberResponse> result = new ArrayList<>(rows.size());
 
             for (HouseholdMember row : rows) {
-                result.add(toMemberResponse(row));
+                MemberResponse resp = toMemberResponse(row);
+                if (HouseholdMember.STATUS_ACTIVE.equals(row.getStatus())) {
+                    HouseholdMemberDao.MemberOutstandingSummary summary =
+                            memberDao.getOutstandingSummary(conn, householdId, row.getUserId());
+                    resp.userOwes = summary.userOwes();
+                    resp.owedToUser = summary.owedToUser();
+                    resp.netBalance = summary.netBalance();
+                    resp.pendingSettlementCount = summary.pendingSettlementCount();
+                    resp.isSettled = !summary.hasUnsettledObligations();
+                } else {
+                    java.math.BigDecimal zero = new java.math.BigDecimal("0.00");
+                    resp.userOwes = zero;
+                    resp.owedToUser = zero;
+                    resp.netBalance = zero;
+                    resp.pendingSettlementCount = 0;
+                    resp.isSettled = true;
+                }
+                result.add(resp);
             }
 
             return result;
@@ -515,11 +532,13 @@ public class HouseholdService {
                 );
             }
 
-            if (memberDao.hasUnsettledDuesOrPendingAllocations(conn, householdId, targetUserId)) {
+            HouseholdMemberDao.MemberOutstandingSummary dues =
+                    memberDao.getOutstandingSummary(conn, householdId, targetUserId);
+            if (dues.hasUnsettledObligations()) {
                 throw new ConflictException(
                         "member",
                         "UNSETTLED_DUES",
-                        "Cannot remove member while they have unsettled dues or pending settlements."
+                        buildUnsettledMessage(target.getFullName(), "remove", dues)
                 );
             }
 
@@ -586,6 +605,13 @@ public class HouseholdService {
 
             int activeCount = householdDao.countActiveMembers(conn, householdId);
 
+            if (!verifiedActor.isAdmin()) {
+                throw new ForbiddenException(
+                        "ADMIN_REQUIRED",
+                        "Only the household ADMIN can remove members. Ask your household Admin to remove you once your dues are cleared."
+                );
+            }
+
             if (verifiedActor.isAdmin() && activeCount > 1) {
                 throw new ConflictException(
                         "role",
@@ -594,15 +620,13 @@ public class HouseholdService {
                 );
             }
 
-            if (memberDao.hasUnsettledDuesOrPendingAllocations(
-                    conn,
-                    householdId,
-                    verifiedActor.getUserId()
-            )) {
+            HouseholdMemberDao.MemberOutstandingSummary dues =
+                    memberDao.getOutstandingSummary(conn, householdId, verifiedActor.getUserId());
+            if (dues.hasUnsettledObligations()) {
                 throw new ConflictException(
                         "member",
                         "UNSETTLED_DUES",
-                        "Cannot leave household while you have unsettled dues or pending settlements."
+                        buildUnsettledMessage("you", "leave", dues)
                 );
             }
 
@@ -677,6 +701,29 @@ public class HouseholdService {
         }
     }
 
+    private String buildUnsettledMessage(
+            String subject,
+            String actionVerb,
+            HouseholdMemberDao.MemberOutstandingSummary dues) {
+        List<String> reasons = new ArrayList<>();
+        if (dues.userOwes().compareTo(java.math.BigDecimal.ZERO) > 0) {
+            reasons.add("still owe ₹" + dues.userOwes().toPlainString());
+        }
+        if (dues.owedToUser().compareTo(java.math.BigDecimal.ZERO) > 0) {
+            reasons.add("are owed ₹" + dues.owedToUser().toPlainString());
+        }
+        if (dues.pendingSettlementCount() > 0) {
+            reasons.add("have " + dues.pendingSettlementCount() + " pending settlement(s)");
+        } else if (dues.pendingAllocationCount() > 0) {
+            reasons.add("have " + dues.pendingAllocationCount() + " pending settlement allocation(s)");
+        }
+        String detail = reasons.isEmpty() ? "have unsettled obligations" : String.join(" and ", reasons);
+        if ("leave".equals(actionVerb)) {
+            return "Cannot leave household while you " + detail + ". Settle all balances first.";
+        }
+        return "Cannot remove " + subject + " while they " + detail + ". All dues must be cleared before removal.";
+    }
+
     private HouseholdResponse toHouseholdResponse(
             Household h,
             int memberCount,
@@ -701,6 +748,7 @@ public class HouseholdService {
         r.userId = m.getUserId();
         r.fullName = m.getFullName();
         r.email = m.getEmail();
+        r.upiId = m.getUpiId();
         r.role = m.getRole();
         r.status = m.getStatus();
         r.joinedAt = m.getJoinedAt();

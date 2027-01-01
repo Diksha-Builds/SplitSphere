@@ -77,4 +77,14 @@ class FileValidationUtilTest {
         assertTrue(FileValidationUtil.resolveSafePath(root, "household-1/settlement-2/abc.pdf")
                 .startsWith(root.toAbsolutePath().normalize()));
     }
+
+    @Test
+    void sha256HexIsDeterministicAndDistinct() {
+        String h1 = FileValidationUtil.sha256Hex(PNG_BYTES);
+        String h2 = FileValidationUtil.sha256Hex(PNG_BYTES.clone());
+        String h3 = FileValidationUtil.sha256Hex(PDF_BYTES);
+        assertEquals(64, h1.length());
+        assertEquals(h1, h2);
+        assertNotEquals(h1, h3);
+    }
 }

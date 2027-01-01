@@ -73,8 +73,9 @@ public class SettlementAllocationDao {
     }
 
     /**
-     * Dynamically computes all active non-self expense splits in a household along with
-     * verified vs unverified allocation totals (no balances table).
+     * Dynamically computes all active non-self REGULAR expense splits in a household,
+     * netting linked non-deleted ADJUSTMENT splits (positive or negative) onto each
+     * participant's share, along with verified vs unverified allocation totals.
      */
     public List<SettlementDtos.OpenSplitObligation> findObligationSplits(
             Connection conn, int householdId) throws SQLException {
@@ -82,31 +83,49 @@ public class SettlementAllocationDao {
                 "SELECT es.split_id, es.expense_id, e.description, e.expense_date, "
               + "       es.user_id AS debtor_user_id, du.full_name AS debtor_name, "
               + "       e.paid_by AS creditor_user_id, cu.full_name AS creditor_name, "
-              + "       es.share_amount AS original_share, "
+              + "       es.share_amount AS base_share, "
+              + "       COALESCE(adj.adj_share, 0.00) AS adjustment_share, "
               + "       COALESCE(SUM(CASE WHEN sa.allocation_status = 'VERIFIED' THEN sa.allocated_amount ELSE 0 END), 0.00) AS verified_allocated, "
               + "       COALESCE(SUM(CASE WHEN sa.allocation_status IN ('AWAITING_PROOF','PENDING') THEN sa.allocated_amount ELSE 0 END), 0.00) AS unverified_allocated "
               + "FROM expense_splits es "
               + "JOIN expenses e ON e.expense_id = es.expense_id "
               + "JOIN users du ON du.user_id = es.user_id "
               + "JOIN users cu ON cu.user_id = e.paid_by "
+              + "LEFT JOIN ( "
+              + "    SELECT ae.reference_expense_id, aes.user_id, SUM(aes.share_amount) AS adj_share "
+              + "    FROM expenses ae "
+              + "    JOIN expense_splits aes ON aes.expense_id = ae.expense_id "
+              + "    WHERE ae.household_id = ? "
+              + "      AND ae.expense_type = 'ADJUSTMENT' "
+              + "      AND ae.is_deleted = FALSE "
+              + "      AND ae.reference_expense_id IS NOT NULL "
+              + "    GROUP BY ae.reference_expense_id, aes.user_id "
+              + ") adj ON adj.reference_expense_id = e.expense_id AND adj.user_id = es.user_id "
               + "LEFT JOIN settlement_allocations sa ON sa.split_id = es.split_id "
               + "WHERE e.household_id = ? "
+              + "  AND e.expense_type = 'REGULAR' "
               + "  AND e.is_deleted = FALSE "
               + "  AND es.user_id <> e.paid_by "
               + "GROUP BY es.split_id, es.expense_id, e.description, e.expense_date, "
-              + "         es.user_id, du.full_name, e.paid_by, cu.full_name, es.share_amount "
+              + "         es.user_id, du.full_name, e.paid_by, cu.full_name, es.share_amount, adj.adj_share "
               + "ORDER BY e.expense_date ASC, es.split_id ASC";
 
         List<SettlementDtos.OpenSplitObligation> result = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, householdId);
+            ps.setInt(2, householdId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    BigDecimal original = scale2(rs.getBigDecimal("original_share"));
+                    BigDecimal base = scale2(rs.getBigDecimal("base_share"));
+                    BigDecimal adjShare = scale2(rs.getBigDecimal("adjustment_share"));
+                    BigDecimal effectiveShare = base.add(adjShare).setScale(2, RoundingMode.HALF_UP);
+                    if (effectiveShare.compareTo(BigDecimal.ZERO) < 0) {
+                        effectiveShare = new BigDecimal("0.00");
+                    }
                     BigDecimal verified = scale2(rs.getBigDecimal("verified_allocated"));
                     BigDecimal unverified = scale2(rs.getBigDecimal("unverified_allocated"));
-                    BigDecimal officialOutstanding = original.subtract(verified).setScale(2, RoundingMode.HALF_UP);
-                    BigDecimal remainingAvailable = original.subtract(verified).subtract(unverified).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal officialOutstanding = effectiveShare.subtract(verified).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal remainingAvailable = effectiveShare.subtract(verified).subtract(unverified).setScale(2, RoundingMode.HALF_UP);
 
                     if (officialOutstanding.compareTo(BigDecimal.ZERO) > 0 || remainingAvailable.compareTo(BigDecimal.ZERO) > 0) {
                         SettlementDtos.OpenSplitObligation item = new SettlementDtos.OpenSplitObligation();
@@ -118,7 +137,7 @@ public class SettlementAllocationDao {
                         item.debtorName = rs.getString("debtor_name");
                         item.creditorUserId = rs.getInt("creditor_user_id");
                         item.creditorName = rs.getString("creditor_name");
-                        item.originalShare = original;
+                        item.originalShare = effectiveShare;
                         item.verifiedAllocated = verified;
                         item.unverifiedAllocated = unverified;
                         item.officialOutstanding = officialOutstanding.compareTo(BigDecimal.ZERO) < 0 ? new BigDecimal("0.00") : officialOutstanding;
@@ -177,6 +196,31 @@ public class SettlementAllocationDao {
             }
         }
 
+        String adjSql =
+                "SELECT COALESCE(SUM(aes.share_amount), 0.00) AS adj_amt "
+              + "FROM expenses ae "
+              + "JOIN expense_splits aes ON aes.expense_id = ae.expense_id "
+              + "WHERE ae.household_id = ? "
+              + "  AND ae.reference_expense_id = ? "
+              + "  AND ae.expense_type = 'ADJUSTMENT' "
+              + "  AND ae.is_deleted = FALSE "
+              + "  AND aes.user_id = ?";
+        BigDecimal adjAmt = new BigDecimal("0.00");
+        try (PreparedStatement ps = conn.prepareStatement(adjSql)) {
+            ps.setInt(1, householdId);
+            ps.setInt(2, expenseId);
+            ps.setInt(3, debtorId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    adjAmt = scale2(rs.getBigDecimal("adj_amt"));
+                }
+            }
+        }
+        BigDecimal effectiveShare = shareAmount.add(adjAmt).setScale(2, RoundingMode.HALF_UP);
+        if (effectiveShare.compareTo(BigDecimal.ZERO) < 0) {
+            effectiveShare = new BigDecimal("0.00");
+        }
+
         String sumSql =
                 "SELECT "
               + "  COALESCE(SUM(CASE WHEN allocation_status = 'VERIFIED' THEN allocated_amount ELSE 0 END), 0.00) AS verified_amt, "
@@ -195,7 +239,7 @@ public class SettlementAllocationDao {
             }
         }
 
-        return new LockedSplitInfo(splitId, expenseId, householdId, deleted, debtorId, creditorId, shareAmount, verified, unverified);
+        return new LockedSplitInfo(splitId, expenseId, householdId, deleted, debtorId, creditorId, effectiveShare, verified, unverified);
     }
 
     /**

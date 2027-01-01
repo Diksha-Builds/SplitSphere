@@ -77,7 +77,10 @@
 | `POST` | `/auth/register` | Public | `{ fullName, email, phone?, password }` | `201`: `{ userId, fullName, email, activeHousehold: null }` |
 | `POST` | `/auth/login` | Public | `{ email, password }` | `200`: `{ userId, fullName, email, activeHousehold: { householdId, householdName, role } \| null }` |
 | `POST` | `/auth/logout` | Auth | *(none)* | `200`: `null` |
-| `GET` | `/auth/me` | Auth | *(none)* | `200`: same shape as `/auth/login` |
+| `GET` | `/auth/me` | Auth | *(none)* | `200`: `{ userId, fullName, email, phone, activeHousehold, pastHouseholds: [...] }` |
+| `PUT` | `/auth/me` | Auth | `{ fullName, email, phone? }` | `200`: updated `AuthUserResponse` (`409` on duplicate email) |
+| `GET` | `/auth/preferences` | Auth | *(none)* | `200`: `{ expenseUpdates, settlementReminders, budgetAlerts }` |
+| `PUT` | `/auth/preferences` | Auth | `{ expenseUpdates, settlementReminders, budgetAlerts }` | `200`: saved preferences persisted in `user_preferences` |
 
 ---
 
@@ -89,7 +92,7 @@
 | `POST` | `/households/join` | Auth (no active household) | `{ inviteCode }` | `200`: `{ householdId, householdName, myRole: "MEMBER" }` |
 | `GET` | `/households/{householdId}` | Active Member | Path param | `200`: `{ householdId, householdName, address, currencyCode, createdBy, memberCount, myRole, isActive }` |
 | `PUT` | `/households/{householdId}` | `ADMIN` | `{ householdName, address? }` | `200`: updated household object |
-| `GET` | `/households/{householdId}/members` | Active Member | Path param | `200`: `[{ memberId, userId, fullName, email, role, status, joinedAt, leftAt }]` |
+| `GET` | `/households/{householdId}/members` | Active or Former Member (RO) | Path param | `200`: `[{ memberId, userId, fullName, email, role, status, joinedAt, leftAt, userOwes, owedToUser, netBalance, pendingSettlementCount, isSettled }]` |
 | `POST` | `/households/{householdId}/members` | `ADMIN` | `{ email }` | `201`: added member object (`409` if already active elsewhere) |
 | `POST` | `/households/{householdId}/transfer-admin` | `ADMIN` | `{ newAdminUserId }` | `200`: `{ previousAdminUserId, newAdminUserId }` |
 | `DELETE` | `/households/{householdId}/members/{userId}` | `ADMIN` (cannot target `ADMIN`) | Path param | `200`: `{ userId, status: "REMOVED" }` (`409` if unsettled dues/pending allocations) |
@@ -109,7 +112,7 @@
 | `POST` | `/households/{householdId}/expenses/preview-split` | Active Member | Dry-run calculation for M2 or M3 without writing to DB |
 | `POST` | `/households/{householdId}/expenses` | Active Member | Create M2 standard expense (`EQUAL`, `EXACT`, `PERCENTAGE`, `SHARE`) |
 | `POST` | `/households/{householdId}/expenses/fairness` | Active Member | Create M3 fairness expense (`DAYS_STAYED`, `CUSTOM_USAGE`) |
-| `GET` | `/households/{householdId}/expenses` | Active Member | Query: `month`, `year`, `category`, `splitModule`, `paidBy`, `includeDeleted`, `page`, `size` |
+| `GET` | `/households/{householdId}/expenses` | Active or Former Member (RO up to `left_at`) | Query: `month`, `year`, `category`, `splitModule`, `paidBy`, `includeDeleted`, `page`, `size` (each item includes `paidByName`, `createdBy`, `createdByName`, `expenseType`, `referenceExpenseId`, `criterionName`, `unitLabel`, `splits`) |
 | `GET` | `/households/{householdId}/expenses/{expenseId}` | Active Member | Full detail incl. per-split `verifiedAllocated`, `unverifiedAllocated`, `remainingDue`, `canEdit`, `canDelete`, `lockReason`, and linked `adjustments` |
 | `PUT` | `/households/{householdId}/expenses/{expenseId}` | Creator Only | `409` if any split has `VERIFIED`, `PENDING`, or `AWAITING_PROOF` allocation |
 | `DELETE` | `/households/{householdId}/expenses/{expenseId}` | Creator Only | Soft-delete; `409` if any split has `VERIFIED`, `PENDING`, or `AWAITING_PROOF` allocation |

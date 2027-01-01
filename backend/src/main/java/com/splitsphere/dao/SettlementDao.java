@@ -48,6 +48,19 @@ public class SettlementDao {
         }
     }
 
+    public boolean existsByTransactionRef(Connection conn, String transactionRef) throws SQLException {
+        if (transactionRef == null || transactionRef.isBlank()) {
+            return false;
+        }
+        String sql = "SELECT 1 FROM settlements WHERE transaction_ref = ? AND status <> 'CANCELLED' LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, transactionRef);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public Optional<Settlement> findById(Connection conn, int settlementId) throws SQLException {
         String sql = baseSelect() + "WHERE s.settlement_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -100,10 +113,76 @@ public class SettlementDao {
             Integer payeeId,
             int offset,
             int limit) throws SQLException {
+        return findByHouseholdFiltered(conn, householdId, status, payerId, payeeId, null, offset, limit);
+    }
+
+    public List<Settlement> findByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            String status,
+            Integer payerId,
+            Integer payeeId,
+            Integer restrictedParticipantUserId,
+            List<HouseholdMemberDao.MembershipPeriod> periods,
+            int offset,
+            int limit) throws SQLException {
         StringBuilder sql = new StringBuilder(baseSelect()).append("WHERE s.household_id = ? ");
         List<Object> params = new ArrayList<>();
         params.add(householdId);
 
+        ExpenseDao.appendPeriodWindow(sql, params, "s.created_at", periods);
+        if (restrictedParticipantUserId != null) {
+            sql.append("AND (s.payer_id = ? OR s.payee_id = ?) ");
+            params.add(restrictedParticipantUserId);
+            params.add(restrictedParticipantUserId);
+        }
+        if (status != null) {
+            sql.append("AND s.status = ? ");
+            params.add(status);
+        }
+        if (payerId != null) {
+            sql.append("AND s.payer_id = ? ");
+            params.add(payerId);
+        }
+        if (payeeId != null) {
+            sql.append("AND s.payee_id = ? ");
+            params.add(payeeId);
+        }
+        sql.append("ORDER BY s.created_at DESC, s.settlement_id DESC LIMIT ? OFFSET ?");
+        params.add(limit);
+        params.add(offset);
+
+        List<Settlement> list = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+        }
+        return list;
+    }
+
+    public List<Settlement> findByHouseholdFiltered(
+            Connection conn,
+            int householdId,
+            String status,
+            Integer payerId,
+            Integer payeeId,
+            java.sql.Timestamp createdBefore,
+            int offset,
+            int limit) throws SQLException {
+        StringBuilder sql = new StringBuilder(baseSelect()).append("WHERE s.household_id = ? ");
+        List<Object> params = new ArrayList<>();
+        params.add(householdId);
+
+        if (createdBefore != null) {
+            sql.append("AND s.created_at <= ? ");
+            params.add(createdBefore);
+        }
         if (status != null) {
             sql.append("AND s.status = ? ");
             params.add(status);

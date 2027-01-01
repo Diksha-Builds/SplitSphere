@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="../css/components.css">
     <link rel="stylesheet" href="../css/layout.css">
     <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 </head>
 <body>
     <div class="app-shell" id="app-shell">
@@ -57,15 +58,42 @@
                         <span class="font-bold" id="pay-method-selected">UPI</span>
                     </div>
 
+                    <div id="upi-pay-panel" class="upi-pay-panel">
+                        <div class="upi-pay-info">
+                            <div>
+                                <div class="text-xs text-subtle">Pay recipient via UPI</div>
+                                <div class="font-bold" id="upi-recipient-name">—</div>
+                            </div>
+                            <div id="upi-id-row" class="upi-id-row hidden">
+                                <span class="font-mono text-sm font-semibold" id="upi-recipient-id">—</span>
+                                <button type="button" class="btn btn-sm btn-secondary" id="copy-upi-btn">Copy</button>
+                            </div>
+                            <div id="upi-missing-msg" class="alert alert-warning hidden" style="padding:var(--space-3);">
+                                <span>This recipient has not added a UPI ID to their profile yet. Ask them to add one under Profile settings, or pay using Cash.</span>
+                            </div>
+                            <div class="text-xs text-subtle" id="upi-qr-note">Scan this QR code with any UPI app to pay the exact amount. SplitSphere never marks a payment as paid automatically — submit your UTR and proof below.</div>
+                        </div>
+                        <div id="upi-qr-wrap" class="upi-qr-wrap hidden">
+                            <div id="upi-qr-box" class="upi-qr-box" aria-label="UPI payment QR code"></div>
+                        </div>
+                    </div>
+
                     <div class="form-grid">
                         <div class="form-group">
                             <label class="form-label" for="pay-date">Payment date</label>
                             <input class="form-control" id="pay-date" type="date" required>
+                            <div class="form-error" id="err-pay-date"></div>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" for="pay-ref">Transaction ref / UTR <span class="optional">(optional)</span></label>
-                            <input class="form-control font-mono" id="pay-ref" type="text" placeholder="UTR6348291042">
+                        <div class="form-group" id="pay-ref-group">
+                            <label class="form-label" for="pay-ref" id="pay-ref-label">12-digit UTR number</label>
+                            <input class="form-control font-mono" id="pay-ref" type="text" inputmode="numeric" maxlength="12" pattern="\d{12}" placeholder="412345678901" required>
+                            <div class="form-hint" id="pay-ref-hint">Enter the exact 12-digit UTR / reference number from your UPI app. Duplicate UTRs are rejected.</div>
+                            <div class="form-error" id="err-pay-ref"></div>
                         </div>
+                    </div>
+
+                    <div id="cash-method-note" class="alert alert-info hidden">
+                        <span>Cash payments do not require a UTR or proof upload, but they remain <strong>Pending</strong> until the receiver approves them.</span>
                     </div>
 
                     <div class="form-group">
@@ -82,13 +110,28 @@
                         <input class="form-control" id="pay-notes" type="text" placeholder="Partial or full settlement note">
                     </div>
 
-                    <div class="form-group">
-                        <label class="form-label">Payment proof <span class="optional">(optional now, JPG/PNG/PDF max 5 MB)</span></label>
-                        <label class="file-dropzone" style="padding:var(--space-4);">
-                            <input type="file" id="settle-proof-input" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
-                            <span class="text-sm font-semibold" id="settle-proof-label">Attach screenshot or PDF receipt</span>
-                            <span class="text-xs text-subtle">Attaching moves status straight to Pending verification.</span>
-                        </label>
+                    <div class="form-group" id="settle-proof-group">
+                        <label class="form-label">Payment proof <span id="settle-proof-req-label">(required for UPI · JPG, PNG, or PDF max 5 MB)</span></label>
+                        <input type="file" id="settle-proof-input" class="hidden" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+                        <div class="file-dropzone" id="settle-proof-empty" style="padding:var(--space-4);">
+                            <span class="text-sm font-semibold">Attach screenshot or PDF receipt</span>
+                            <span class="text-xs text-subtle">Payment stays Pending until the receiver reviews and approves your UTR and proof. Duplicate files are rejected.</span>
+                            <button type="button" class="btn btn-sm btn-soft mt-2" id="settle-proof-choose-btn">Upload Payment Proof</button>
+                        </div>
+                        <div id="settle-proof-preview-area" class="proof-preview-card hidden">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold truncate" id="settle-proof-name">—</div>
+                                    <div class="text-xs text-subtle" id="settle-proof-meta">—</div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button type="button" class="btn btn-sm btn-secondary" id="settle-proof-replace-btn">Replace</button>
+                                    <button type="button" class="btn btn-sm btn-danger" id="settle-proof-remove-btn">Remove</button>
+                                </div>
+                            </div>
+                            <div id="settle-proof-visual" class="flex justify-center"></div>
+                        </div>
+                        <div class="form-error" id="err-proof"></div>
                     </div>
 
                     <div class="flex justify-end gap-3 flex-wrap pt-2">
@@ -108,8 +151,7 @@
                     <div class="flex flex-col gap-3 text-sm">
                         <div class="flex justify-between gap-2"><span class="text-muted">Household</span><strong id="sum-household">—</strong></div>
                         <div class="flex justify-between gap-2"><span class="text-muted">Period</span><strong id="sum-period">—</strong></div>
-                        <div class="flex justify-between gap-2"><span class="text-muted">Source</span><strong id="sum-source">MANUAL</strong></div>
-                        <div class="flex justify-between gap-2"><span class="text-muted">Balance after payment</span><strong id="sum-after">₹0</strong></div>
+                        <div class="flex justify-between gap-2"><span class="text-muted">You owe after payment</span><strong id="sum-after">₹0</strong></div>
                     </div>
                 </aside>
             </section>
@@ -126,6 +168,7 @@
     <script src="../js/components/toast.js"></script>
     <script src="../js/components/modal.js"></script>
     <script src="../js/components/layout.js"></script>
+    <script src="../js/vendor/qrcode.min.js"></script>
     <script src="../js/pages/settle-up.js"></script>
 </body>
 </html>

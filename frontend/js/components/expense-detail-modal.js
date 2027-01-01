@@ -105,13 +105,13 @@ window.SplitSphereExpenseDetail = (function () {
                         <input class="form-control" id="adj-desc" type="text" value="Adjustment for ${fmt.escapeHtml(exp.description)}">
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="adj-amount">Additional amount (₹)</label>
-                        <input class="form-control tabular-nums" id="adj-amount" type="number" step="0.01" min="0.01" placeholder="200.00">
+                        <label class="form-label" for="adj-amount">Adjustment amount (₹, negative to reduce)</label>
+                        <input class="form-control tabular-nums" id="adj-amount" type="number" step="0.01" placeholder="e.g. -300.00 or 200.00">
                     </div>
                 </div>
                 <div class="form-group mt-3">
-                    <label class="form-label" for="adj-notes">Reason / notes</label>
-                    <input class="form-control" id="adj-notes" type="text" placeholder="e.g. Late meter charge">
+                    <label class="form-label" for="adj-notes">Reason / notes <span class="text-danger">*</span></label>
+                    <input class="form-control" id="adj-notes" type="text" placeholder="e.g. Discount / late meter charge" required>
                 </div>
                 <div class="flex justify-end gap-2 mt-3">
                     <button type="button" class="btn btn-sm btn-secondary" id="adj-cancel-btn">Cancel</button>
@@ -185,17 +185,32 @@ window.SplitSphereExpenseDetail = (function () {
                 const description = el.querySelector('#adj-desc').value.trim();
                 const totalAmount = Number(el.querySelector('#adj-amount').value);
                 const notes = el.querySelector('#adj-notes').value.trim();
-                if (!description || !totalAmount || totalAmount <= 0) {
-                    toast.warning('Enter description and a positive adjustment amount.');
+                if (!description || !Number.isFinite(totalAmount) || totalAmount === 0) {
+                    toast.warning('Enter a description and a non-zero adjustment amount (positive or negative).');
+                    return;
+                }
+                if (!notes) {
+                    toast.warning('Please enter a reason for this adjustment.');
                     return;
                 }
                 try {
-                    const participants = (exp.splits || []).map((s) => ({ userId: s.userId, inputValue: 1 }));
+                    const expSplits = exp.splits || [];
+                    const totalPaise = fmt.toPaise(totalAmount);
+                    const n = Math.max(1, expSplits.length);
+                    const sign = totalPaise < 0 ? -1 : 1;
+                    const absTotal = Math.abs(totalPaise);
+                    const base = Math.floor(absTotal / n);
+                    let rem = absTotal - base * n;
+                    const participants = expSplits.map((s) => {
+                        const extra = rem > 0 ? 1 : 0;
+                        if (rem > 0) rem -= 1;
+                        const share = fmt.fromPaise(sign * (base + extra));
+                        return { userId: s.userId, shareAmount: share, inputValue: share };
+                    });
                     await api.createAdjustment(householdId, exp.expenseId, {
                         description,
                         totalAmount,
                         paidBy: exp.paidBy,
-                        splitMethod: 'EQUAL',
                         notes,
                         participants
                     });
@@ -203,7 +218,7 @@ window.SplitSphereExpenseDetail = (function () {
                     handle.close();
                     if (typeof onChanged === 'function') onChanged();
                 } catch (err) {
-                    toast.error(err.message);
+                    toast.error(fmt.formatErrorSummary(err));
                 }
             });
         }

@@ -29,42 +29,45 @@
         document.getElementById('dash-eyebrow').textContent = `${fmt.monthName(period.month).toUpperCase()} OVERVIEW`;
 
         try {
-            const [memR, expR, optR, budR] = await Promise.allSettled([
+            const [memRes, expRes, obsRes, budRes] = await Promise.all([
                 api.listMembers(household.householdId),
                 api.listExpenses(household.householdId, { year: period.year, month: period.month }),
-                api.getOptimization(household.householdId),
+                api.getObligations(household.householdId),
                 api.getBudget(household.householdId, period.year, period.month)
             ]);
 
-            members = (memR.status === 'fulfilled' && memR.value && memR.value.data) || [];
-            const expenses = (expR.status === 'fulfilled' && expR.value && expR.value.data) || [];
-            const opt = (optR.status === 'fulfilled' && optR.value && optR.value.data) || { optimizedTransfers: [] };
-            const budget = (budR.status === 'fulfilled' && budR.value) ? budR.value.data : null;
+            members = (memRes.data || []).filter((m) => m.status === 'ACTIVE');
+            const expenses = expRes.data || [];
+            const obligations = obsRes.data || { openSplits: [], pairwiseSummary: [], memberBalances: [] };
+            const budget = budRes.data;
 
             const totalPaise = expenses.reduce((sum, e) => sum + fmt.toPaise(e.totalAmount), 0);
             const totalSpent = fmt.fromPaise(totalPaise);
             const memberCount = Math.max(1, members.length);
             const equalShare = fmt.fromPaise(Math.round(totalPaise / memberCount));
 
-            // User's net balance from optimized transfers
-            const myOutgoing = opt.optimizedTransfers.filter((t) => t.fromUserId === session.userId);
-            const myIncoming = opt.optimizedTransfers.filter((t) => t.toUserId === session.userId);
-            const owePaise = myOutgoing.reduce((s, t) => s + fmt.toPaise(t.suggestedAmount), 0);
-            const owedPaise = myIncoming.reduce((s, t) => s + fmt.toPaise(t.suggestedAmount), 0);
+            // User's balance computed directly from split-level obligations (no optimization engine required)
+            const myBal = (obligations.memberBalances || []).find((b) => b.userId === session.userId);
+            const pairwise = obligations.pairwiseSummary || [];
+            const myOutgoing = pairwise.filter((t) => t.fromUserId === session.userId && Number(t.verifiedOutstanding) > 0);
+            const myIncoming = pairwise.filter((t) => t.toUserId === session.userId && Number(t.verifiedOutstanding) > 0);
+
+            const owePaise = myBal
+                ? fmt.toPaise(myBal.totalUserOwes)
+                : myOutgoing.reduce((s, t) => s + fmt.toPaise(t.verifiedOutstanding), 0);
+            const owedPaise = myBal
+                ? fmt.toPaise(myBal.totalOwedToUser)
+                : myIncoming.reduce((s, t) => s + fmt.toPaise(t.verifiedOutstanding), 0);
             const netPaise = owedPaise - owePaise;
 
             let balanceTitle = 'All settled up';
-            let balanceMeta = 'No pending payments';
+            let balanceMeta = 'No unpaid balances';
             if (netPaise < 0) {
                 balanceTitle = `You owe ${fmt.currency(fmt.fromPaise(-netPaise))}`;
-                balanceMeta = myOutgoing.length === 1
-                    ? `One payment to ${fmt.firstName(myOutgoing[0].toName)}`
-                    : `${myOutgoing.length} suggested payments`;
+                balanceMeta = `Net balance: -${fmt.currency(fmt.fromPaise(-netPaise))}`;
             } else if (netPaise > 0) {
-                balanceTitle = `You're owed ${fmt.currency(fmt.fromPaise(netPaise))}`;
-                balanceMeta = myIncoming.length === 1
-                    ? `From ${fmt.firstName(myIncoming[0].fromName)}`
-                    : `From ${myIncoming.length} flatmates`;
+                balanceTitle = `You are owed ${fmt.currency(fmt.fromPaise(netPaise))}`;
+                balanceMeta = `Net balance: +${fmt.currency(fmt.fromPaise(netPaise))}`;
             }
 
             document.getElementById('dash-kpis').innerHTML = `
@@ -115,11 +118,12 @@
                                     <span class="icon-tile icon-tile-sm">${icons.get(cat.icon)}</span>
                                     <div class="truncate">
                                         <div class="font-semibold truncate">${fmt.escapeHtml(exp.description)}</div>
+                                        ${exp.notes ? `<div class="text-xs text-subtle truncate">${fmt.escapeHtml(exp.notes)}</div>` : ''}
                                         ${exp.expenseType === 'ADJUSTMENT' ? '<span class="badge badge-lavender" style="font-size:10px;padding:1px 6px;">Adjustment</span>' : ''}
                                     </div>
                                 </div>
                             </td>
-                            <td class="text-muted">${fmt.escapeHtml(fmt.firstName(exp.paidByName))}</td>
+                            <td class="text-muted">${fmt.escapeHtml(fmt.firstName(exp.paidByName || 'Member'))}</td>
                             <td class="text-muted" style="white-space:nowrap;">${fmt.shortDate(exp.expenseDate)}</td>
                             <td class="text-right font-bold tabular-nums">${fmt.currency(exp.totalAmount)}</td>
                         </tr>
@@ -153,23 +157,23 @@
                 });
             }
 
-            // Pending settlements
-            const transfers = opt.optimizedTransfers || [];
-            document.getElementById('dash-pending-badge').textContent = `${transfers.length} pending`;
+            // Unpaid pairwise dues
+            const activePairs = pairwise.filter((t) => Number(t.verifiedOutstanding) > 0);
+            document.getElementById('dash-pending-badge').textContent = `${activePairs.length} unpaid`;
             const pendingEl = document.getElementById('dash-pending-list');
-            if (!transfers.length) {
+            if (!activePairs.length) {
                 pendingEl.innerHTML = `<div class="text-sm text-success font-semibold flex items-center gap-2">${icons.get('checkCircle')} Everyone is all settled up!</div>`;
             } else {
-                pendingEl.innerHTML = `<div class="stack-list">${transfers.slice(0, 4).map((t) => {
+                pendingEl.innerHTML = `<div class="stack-list">${activePairs.slice(0, 4).map((t) => {
                     const fromLabel = t.fromUserId === session.userId ? 'You' : fmt.firstName(t.fromName);
                     const toLabel = t.toUserId === session.userId ? 'You' : fmt.firstName(t.toName);
                     return `
                         <div class="stack-item">
                             <div>
                                 <div class="text-sm font-semibold">${fmt.escapeHtml(fromLabel)} → ${fmt.escapeHtml(toLabel)}</div>
-                                <div class="text-xs text-subtle">Awaiting payment</div>
+                                <div class="text-xs text-subtle">${Number(t.pendingVerification) > 0 ? `${fmt.currency(t.pendingVerification)} awaiting verification` : 'Unpaid balance'}</div>
                             </div>
-                            <div class="font-bold tabular-nums">${fmt.currency(t.suggestedAmount)}</div>
+                            <div class="font-bold tabular-nums">${fmt.currency(t.verifiedOutstanding)}</div>
                         </div>
                     `;
                 }).join('')}</div>`;
@@ -178,7 +182,8 @@
             // Budget snapshot
             const badgeEl = document.getElementById('dash-budget-badge');
             const bodyEl = document.getElementById('dash-budget-body');
-            if (!budget || !budget.hasBudget) {
+            const hasBudget = budget && (budget.hasBudget === true || (budget.budgetAmount !== null && budget.budgetAmount !== undefined && Number(budget.budgetAmount) > 0));
+            if (!hasBudget) {
                 badgeEl.textContent = 'No limit set';
                 badgeEl.className = 'badge badge-neutral';
                 bodyEl.innerHTML = `
@@ -186,7 +191,7 @@
                     <a href="budget.html" class="btn-link text-xs mt-2">${household.myRole === 'ADMIN' ? 'Set monthly budget' : 'View budget analytics'} ${icons.get('arrowRight')}</a>
                 `;
             } else {
-                const pct = budget.utilizationPercent;
+                const pct = Number(budget.utilizationPercent || 0);
                 badgeEl.textContent = `${pct}% used`;
                 badgeEl.className = `badge ${budget.isExceeded ? 'badge-danger' : pct >= 80 ? 'badge-lavender' : 'badge-success'}`;
                 const barCls = budget.isExceeded ? 'is-danger' : pct >= 90 ? 'is-warning' : '';

@@ -6,8 +6,43 @@ window.SplitSphereStorage = (function () {
     const KEYS = Object.freeze({
         MOCK_DB: 'splitsphere_mock_db_v2',
         REMEMBERED: 'splitsphere_remembered_user',
-        PERIOD: 'splitsphere_selected_period'
+        PERIOD: 'splitsphere_selected_period',
+        THEME: 'splitsphere_theme'
     });
+
+    function getTheme() {
+        try {
+            const saved = window.localStorage.getItem(KEYS.THEME);
+            if (saved === 'dark' || saved === 'light') return saved;
+        } catch (_err) {
+            // ignore
+        }
+        return 'light';
+    }
+
+    function applyTheme(theme) {
+        const next = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', next);
+        return next;
+    }
+
+    function setTheme(theme) {
+        const next = applyTheme(theme);
+        try {
+            window.localStorage.setItem(KEYS.THEME, next);
+        } catch (_err) {
+            // ignore
+        }
+        window.dispatchEvent(new CustomEvent('ss-theme-change', { detail: { theme: next } }));
+        return next;
+    }
+
+    function toggleTheme() {
+        return setTheme(getTheme() === 'dark' ? 'light' : 'dark');
+    }
+
+    // Apply immediately on script load to minimize flash of wrong theme
+    applyTheme(getTheme());
 
     function readJson(key, fallback = null) {
         try {
@@ -74,6 +109,10 @@ window.SplitSphereStorage = (function () {
         getPeriod,
         setPeriod,
         getRememberedUser,
-        setRememberedUser
+        setRememberedUser,
+        getTheme,
+        setTheme,
+        applyTheme,
+        toggleTheme
     });
 })();

@@ -1,37 +1,37 @@
 /* ============================================================================
- * SplitSphere — Settlements, Proofs Verification & M5 Optimization Controller
+ * SplitSphere — Settlements Dashboard & Payment Proof Workflow
+ * Simplified terminology: Net Balance, You Owe, You Are Owed, Unpaid Amount.
+ * Transaction Optimization removed from the normal user interface while core
+ * direct pairwise obligations and settlement verification remain intact.
  * ============================================================================ */
 
 (async function () {
     const api = window.SplitSphereApi;
     const fmt = window.SplitSphereFormat;
     const icons = window.SplitSphereIcons;
-    const storage = window.SplitSphereStorage;
     const layout = window.SplitSphereLayout;
     const modal = window.SplitSphereModal;
     const toast = window.SplitSphereToast;
 
-    document.getElementById('go-settle-up-btn').innerHTML = `${icons.get('swap')} <span>Settle up</span>`;
+    document.getElementById('go-settle-up-btn').innerHTML = `${icons.get('swap')} <span>Record payment</span>`;
 
     const ctx = await layout.init({ activePage: 'settlements', breadcrumb: 'Settlements', showMonthSwitcher: true });
     if (!ctx) return;
 
     const { session, household } = ctx;
-    let statusFilter = '';
-    let latestObligations = { openSplits: [], pairwiseSummary: [] };
-    let latestOptimization = null;
+    let latestObligations = { openSplits: [], pairwiseSummary: [], memberBalances: [] };
 
     function openMemberDetailsModal(userId, userName) {
-        const owes = latestObligations.openSplits.filter((s) => s.debtorUserId === userId);
-        const owed = latestObligations.openSplits.filter((s) => s.creditorUserId === userId);
+        const owes = (latestObligations.openSplits || []).filter((s) => s.debtorUserId === userId && Number(s.officialOutstanding) > 0);
+        const owed = (latestObligations.openSplits || []).filter((s) => s.creditorUserId === userId && Number(s.officialOutstanding) > 0);
 
         const renderSplits = (list, label) => {
-            if (!list.length) return `<p class="text-xs text-subtle">${label}: None</p>`;
+            if (!list.length) return `<p class="text-xs text-subtle mb-3">${fmt.escapeHtml(label)}: None</p>`;
             return `
-                <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">${label}</div>
+                <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">${fmt.escapeHtml(label)}</div>
                 <div class="table-wrap mb-4">
                     <table class="data-table" style="min-width:420px;">
-                        <thead><tr><th>Expense</th><th>Counterparty</th><th class="text-right">Open</th></tr></thead>
+                        <thead><tr><th>Expense</th><th>Counterparty</th><th class="text-right">Unpaid</th></tr></thead>
                         <tbody>
                             ${list.map((s) => `
                                 <tr>
@@ -46,71 +46,150 @@
             `;
         };
 
-        modal.open({
-            title: `${fmt.firstName(userName)}'s balance details`,
-            subtitle: 'Open split-level obligations',
+        const handle = modal.open({
+            title: `${fmt.firstName(userName)}'s unpaid expense details`,
+            subtitle: 'Breakdown of open shared expense splits',
             size: 'lg',
             bodyHtml: `${renderSplits(owes, 'Owes others')}${renderSplits(owed, 'Owed by others')}`,
-            footerHtml: `<button type="button" class="btn btn-secondary" data-close-det>Close</button>`
-        }).el.querySelector('[data-close-det]').addEventListener('click', (e) => {
-            e.target.closest('.modal-backdrop').querySelector('[data-modal-close]').click();
+            footerHtml: `<button type="button" class="btn btn-secondary" id="det-close-btn">Close</button>`
         });
+        handle.el.querySelector('#det-close-btn').addEventListener('click', () => handle.close());
     }
 
     function openUploadProofModal(settlement) {
+        let selectedFile = null;
+        let previewUrl = null;
+
+        const revokePreview = () => {
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl);
+                previewUrl = null;
+            }
+        };
+
         const handle = modal.open({
-            title: 'Upload payment proof',
+            title: settlement.status === 'REJECTED' ? 'Re-upload payment proof' : 'Upload payment proof',
             subtitle: `${fmt.currency(settlement.amount)} to ${fmt.firstName(settlement.payeeName)}`,
             bodyHtml: `
                 <div id="proof-err"></div>
-                <label class="file-dropzone" id="proof-dropzone">
-                    <input type="file" id="proof-file-input" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+                <p class="text-xs text-muted mb-3">
+                    Accepted formats: <strong>JPG, JPEG, PNG, or PDF</strong> (max <strong>5 MB</strong>).
+                    Uploading proof marks this payment as <strong>Pending Verification</strong> — it is only marked Verified after the receiver approves it.
+                </p>
+
+                <input type="file" id="proof-file-input" class="hidden" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+
+                <div id="proof-picker-empty" class="file-dropzone">
                     <span class="icon-tile">${icons.get('upload')}</span>
-                    <div class="font-semibold text-sm" id="proof-file-label">Click to choose JPG, PNG, or PDF</div>
-                    <div class="text-xs text-subtle">Max file size 5 MB · Transitions payment to Pending verification</div>
-                </label>
+                    <div class="font-semibold text-sm">Select receipt screenshot or PDF</div>
+                    <div class="text-xs text-subtle">Click the button below or drop your file here</div>
+                    <button type="button" class="btn btn-primary btn-sm mt-2" id="proof-choose-btn">${icons.get('upload')} Upload Payment Proof</button>
+                </div>
+
+                <div id="proof-preview-area" class="proof-preview-card hidden">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold truncate" id="proof-selected-name">—</div>
+                            <div class="text-xs text-subtle" id="proof-selected-meta">—</div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" class="btn btn-sm btn-secondary" id="proof-replace-btn">Replace</button>
+                            <button type="button" class="btn btn-sm btn-danger" id="proof-remove-btn">Remove</button>
+                        </div>
+                    </div>
+                    <div id="proof-visual-preview" class="flex justify-center"></div>
+                </div>
             `,
             footerHtml: `
                 <button type="button" class="btn btn-secondary" id="proof-cancel">Cancel</button>
-                <button type="button" class="btn btn-primary" id="proof-submit" disabled>Upload proof</button>
-            `
+                <button type="button" class="btn btn-primary" id="proof-submit" disabled>${icons.get('upload')} <span>Submit proof</span></button>
+            `,
+            onClose: revokePreview
         });
 
-        let selectedFile = null;
         const input = handle.el.querySelector('#proof-file-input');
-        const label = handle.el.querySelector('#proof-file-label');
+        const emptyBox = handle.el.querySelector('#proof-picker-empty');
+        const chooseBtn = handle.el.querySelector('#proof-choose-btn');
+        const previewArea = handle.el.querySelector('#proof-preview-area');
+        const selectedName = handle.el.querySelector('#proof-selected-name');
+        const selectedMeta = handle.el.querySelector('#proof-selected-meta');
+        const visualPreview = handle.el.querySelector('#proof-visual-preview');
+        const replaceBtn = handle.el.querySelector('#proof-replace-btn');
+        const removeBtn = handle.el.querySelector('#proof-remove-btn');
         const submit = handle.el.querySelector('#proof-submit');
         const errEl = handle.el.querySelector('#proof-err');
 
-        input.addEventListener('change', () => {
+        function clearSelected() {
+            revokePreview();
+            selectedFile = null;
+            input.value = '';
+            visualPreview.innerHTML = '';
+            previewArea.classList.add('hidden');
+            emptyBox.classList.remove('hidden');
+            submit.disabled = true;
+        }
+
+        function acceptFile(file) {
             errEl.innerHTML = '';
-            const file = input.files[0];
-            if (!file) { selectedFile = null; submit.disabled = true; return; }
-            const check = fmt.validateFile(file);
-            if (!check.valid) {
-                errEl.innerHTML = `<div class="alert alert-danger mb-3">${icons.get('alert')}<span>${fmt.escapeHtml(check.message)}</span></div>`;
-                selectedFile = null;
-                submit.disabled = true;
+            if (!file) {
+                clearSelected();
                 return;
             }
+            const check = fmt.validateFile(file);
+            if (!check.valid) {
+                clearSelected();
+                errEl.innerHTML = `<div class="alert alert-danger mb-3">${icons.get('alert')}<span>${fmt.escapeHtml(check.message)}</span></div>`;
+                return;
+            }
+            revokePreview();
             selectedFile = file;
-            label.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+            selectedName.textContent = file.name;
+            selectedMeta.textContent = `${Math.max(1, Math.round(file.size / 1024))} KB · ${file.type || file.name.split('.').pop().toUpperCase()}`;
+
+            if ((file.type && file.type.startsWith('image/')) || /\.(jpe?g|png)$/i.test(file.name)) {
+                previewUrl = URL.createObjectURL(file);
+                visualPreview.innerHTML = `<img src="${previewUrl}" alt="Selected proof preview" class="proof-preview-img">`;
+            } else {
+                visualPreview.innerHTML = `<div class="proof-file-badge">${icons.get('file')} <span class="text-sm font-semibold">PDF document ready to upload</span></div>`;
+            }
+
+            emptyBox.classList.add('hidden');
+            previewArea.classList.remove('hidden');
             submit.disabled = false;
+        }
+
+        chooseBtn.addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
+        emptyBox.addEventListener('click', () => input.click());
+        replaceBtn.addEventListener('click', () => input.click());
+        removeBtn.addEventListener('click', clearSelected);
+
+        emptyBox.addEventListener('dragover', (e) => { e.preventDefault(); emptyBox.classList.add('is-dragover'); });
+        emptyBox.addEventListener('dragleave', () => emptyBox.classList.remove('is-dragover'));
+        emptyBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            emptyBox.classList.remove('is-dragover');
+            const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            acceptFile(f);
         });
 
+        input.addEventListener('change', () => acceptFile(input.files[0]));
         handle.el.querySelector('#proof-cancel').addEventListener('click', () => handle.close());
+
         submit.addEventListener('click', async () => {
             if (!selectedFile) return;
+            errEl.innerHTML = '';
             submit.disabled = true;
+            submit.innerHTML = `<span>Uploading…</span>`;
             try {
                 await api.uploadProof(settlement.settlementId, selectedFile);
-                toast.success('Proof uploaded! Waiting for payee verification.');
+                toast.success('Payment proof uploaded! Waiting for receiver verification.');
                 handle.close();
                 await loadAll();
                 layout.refreshUnreadBadge();
             } catch (err) {
-                errEl.innerHTML = `<div class="alert alert-danger mb-3">${icons.get('alert')}<span>${fmt.escapeHtml(err.message)}</span></div>`;
+                errEl.innerHTML = `<div class="alert alert-danger mb-3">${icons.get('alert')}<span>${fmt.escapeHtml(fmt.formatErrorSummary(err))}</span></div>`;
                 submit.disabled = false;
+                submit.innerHTML = `${icons.get('upload')} <span>Submit proof</span>`;
             }
         });
     }
@@ -124,6 +203,7 @@
                 <div class="form-group">
                     <label class="form-label" for="reject-note">Reason for rejection</label>
                     <textarea class="form-control" id="reject-note" placeholder="e.g. Amount does not match or screenshot is blurry"></textarea>
+                    <div class="form-error" id="err-reject-note"></div>
                 </div>
             `,
             footerHtml: `
@@ -135,8 +215,10 @@
         handle.el.querySelector('#rej-cancel').addEventListener('click', () => handle.close());
         handle.el.querySelector('#rej-confirm').addEventListener('click', async () => {
             const note = handle.el.querySelector('#reject-note').value.trim();
+            const errEl = handle.el.querySelector('#err-reject-note');
+            errEl.textContent = '';
             if (!note) {
-                toast.warning('Please enter a reason for rejection.');
+                errEl.textContent = 'Please enter a reason for rejection.';
                 return;
             }
             try {
@@ -146,7 +228,7 @@
                 await loadAll();
                 layout.refreshUnreadBadge();
             } catch (err) {
-                toast.error(err.message);
+                toast.error(fmt.formatErrorSummary(err));
             }
         });
     }
@@ -157,7 +239,7 @@
             const res = await api.getSettlement(household.householdId, settlementId);
             st = res.data;
         } catch (err) {
-            toast.error(err.message);
+            toast.error(fmt.formatErrorSummary(err));
             return;
         }
 
@@ -167,33 +249,44 @@
         const allocsHtml = (st.allocations || []).map((a) => `
             <tr>
                 <td>${fmt.escapeHtml(a.expenseDescription)}</td>
-                <td><span class="badge badge-lavender" style="font-size:10px;">${fmt.escapeHtml(a.allocationRole)}</span></td>
                 <td class="text-right tabular-nums font-semibold">${fmt.currency(a.allocatedAmount)}</td>
-                <td>${fmt.statusBadge(a.status)}</td>
+                <td>${fmt.statusBadge(a.allocationStatus || a.status)}</td>
             </tr>
         `).join('');
 
         const canViewProofs = isPayer || isPayee;
-        const proofsHtml = !canViewProofs
-            ? '<p class="text-xs text-subtle">Payment proofs are private to the payer and payee.</p>'
+        const proofsHtml = st.paymentMethod === 'CASH' && (!st.proofs || !st.proofs.length)
+            ? '<div class="card-soft text-xs text-muted">Cash payment — no proof file required. Receiver approval is still required to mark this payment as Verified.</div>'
+            : !canViewProofs
+            ? '<p class="text-xs text-subtle">Payment proofs are private to the payer and receiver.</p>'
             : !st.proofs || !st.proofs.length
-                ? '<p class="text-xs text-subtle">No proofs uploaded yet.</p>'
-                : st.proofs.map((p) => `
-                    <div class="card-soft flex items-start justify-between gap-3 flex-wrap mb-2">
-                        <div>
-                            <div class="text-sm font-semibold">v${p.versionNo} · ${fmt.escapeHtml(p.fileName)}</div>
-                            <div class="text-xs text-subtle">${Math.max(1, Math.round((p.fileSizeBytes || 0) / 1024))} KB · ${fmt.dateTime(p.uploadedAt)}</div>
-                            ${p.mockDataUrl && p.mimeType.startsWith('image/') ? `<img src="${p.mockDataUrl}" alt="Payment proof" style="margin-top:8px;max-height:140px;border-radius:8px;border:1px solid var(--color-border);">` : ''}
+                ? `<div class="card-soft text-xs text-muted">No proof uploaded yet.${isPayer && (st.status === 'AWAITING_PROOF' || st.status === 'REJECTED') ? ' Click <strong>Upload Payment Proof</strong> below to attach your receipt.' : ''}</div>`
+                : st.proofs.map((p) => {
+                    const name = p.originalFilename || p.fileName || 'proof';
+                    const isImg = p.mimeType && p.mimeType.startsWith('image/');
+                    const viewUrl = p.mockDataUrl || (!api.isMock() ? api.proofFileUrl(p.proofId, false) : '');
+                    const dlUrl = p.mockDataUrl || (!api.isMock() ? api.proofFileUrl(p.proofId, true) : '');
+                    const statusText = p.reviewStatus === 'PENDING'
+                        ? '<span class="badge badge-warning">Pending verification</span>'
+                        : fmt.statusBadge(p.reviewStatus);
+                    return `
+                        <div class="card-soft flex items-start justify-between gap-3 flex-wrap mb-2">
+                            <div class="flex-1 min-w-0">
+                                <div class="text-sm font-semibold truncate">v${p.versionNo} · ${fmt.escapeHtml(name)}</div>
+                                <div class="text-xs text-subtle">${Math.max(1, Math.round((p.fileSizeBytes || 0) / 1024))} KB · ${fmt.dateTime(p.uploadedAt)}</div>
+                                ${viewUrl && isImg ? `<img src="${viewUrl}" alt="Payment proof v${p.versionNo}" class="proof-preview-img mt-2" style="max-height:150px;">` : ''}
+                            </div>
+                            <div class="flex flex-col items-end gap-2">
+                                ${statusText}
+                                ${viewUrl ? `<a class="btn btn-sm btn-soft" href="${viewUrl}" target="_blank" rel="noopener">View</a>` : ''}
+                                ${dlUrl ? `<a class="btn btn-sm btn-secondary" href="${dlUrl}" download="${fmt.escapeHtml(name)}" target="_blank" rel="noopener">${icons.get('download')} Download</a>` : ''}
+                            </div>
                         </div>
-                        <div class="flex flex-col items-end gap-2">
-                            ${fmt.statusBadge(p.reviewStatus)}
-                            ${p.mockDataUrl ? `<a class="btn btn-sm btn-secondary" href="${p.mockDataUrl}" download="${fmt.escapeHtml(p.fileName)}">${icons.get('download')} Download</a>` : (!api.isMock() ? `<a class="btn btn-sm btn-secondary" href="${api.proofFileUrl(p.proofId, true)}" target="_blank">${icons.get('download')} Download</a>` : '')}
-                        </div>
-                    </div>
-                `).join('');
+                    `;
+                }).join('');
 
         const handle = modal.open({
-            title: `Settlement #${st.settlementId}`,
+            title: `Payment #${st.settlementId}`,
             subtitle: `${fmt.firstName(st.payerName)} → ${fmt.firstName(st.payeeName)} · ${fmt.paymentMethodLabel(st.paymentMethod)}`,
             size: 'lg',
             bodyHtml: `
@@ -204,27 +297,27 @@
                     </div>
                     <div class="text-right">
                         ${fmt.statusBadge(st.status)}
-                        <div class="text-xs text-subtle mt-1">${fmt.fullDate(st.paidDate)} · ${fmt.escapeHtml(st.sourceType)}</div>
+                        <div class="text-xs text-subtle mt-1">${fmt.fullDate(st.paidDate)}</div>
                     </div>
                 </div>
-                ${st.transactionRef ? `<p class="text-xs text-muted mb-2"><strong>Ref:</strong> <span class="font-mono">${fmt.escapeHtml(st.transactionRef)}</span></p>` : ''}
+                ${st.transactionRef ? `<p class="text-xs text-muted mb-2"><strong>Reference / UTR:</strong> <span class="font-mono">${fmt.escapeHtml(st.transactionRef)}</span></p>` : ''}
                 ${st.payerNotes ? `<p class="text-xs text-muted mb-2"><strong>Payer notes:</strong> ${fmt.escapeHtml(st.payerNotes)}</p>` : ''}
                 ${st.reviewNote ? `<div class="alert ${st.status === 'REJECTED' ? 'alert-danger' : 'alert-success'} mb-3">${icons.get('info')}<span><strong>Review note:</strong> ${fmt.escapeHtml(st.reviewNote)}</span></div>` : ''}
 
-                <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">Split-level allocations</div>
+                <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">Linked expenses</div>
                 <div class="table-wrap mb-4">
-                    <table class="data-table" style="min-width:420px;">
-                        <thead><tr><th>Expense</th><th>Role</th><th class="text-right">Amount</th><th>Status</th></tr></thead>
+                    <table class="data-table" style="min-width:400px;">
+                        <thead><tr><th>Expense</th><th class="text-right">Amount</th><th>Status</th></tr></thead>
                         <tbody>${allocsHtml}</tbody>
                     </table>
                 </div>
 
-                <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">Proof version history</div>
+                <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">Payment proof history</div>
                 ${proofsHtml}
             `,
             footerHtml: `
                 ${isPayer && st.status === 'AWAITING_PROOF' ? `<button type="button" class="btn btn-danger" id="sd-cancel">Cancel payment</button>` : ''}
-                ${isPayer && (st.status === 'AWAITING_PROOF' || st.status === 'REJECTED') ? `<button type="button" class="btn btn-primary" id="sd-upload">${icons.get('upload')} Upload proof</button>` : ''}
+                ${isPayer && (st.status === 'AWAITING_PROOF' || st.status === 'REJECTED') ? `<button type="button" class="btn btn-primary" id="sd-upload">${icons.get('upload')} ${st.status === 'REJECTED' ? 'Re-upload proof' : 'Upload Payment Proof'}</button>` : ''}
                 ${isPayee && st.status === 'PENDING' ? `<button type="button" class="btn btn-danger" id="sd-reject">Reject</button><button type="button" class="btn btn-success" id="sd-verify">Verify payment</button>` : ''}
                 <button type="button" class="btn btn-secondary" id="sd-close">Close</button>
             `
@@ -237,15 +330,15 @@
         const cancelBtn = handle.el.querySelector('#sd-cancel');
         if (cancelBtn) {
             cancelBtn.addEventListener('click', async () => {
-                const okC = await modal.confirm({ title: 'Cancel settlement?', message: 'Reserved allocations will be released.', confirmText: 'Cancel payment', danger: true });
+                const okC = await modal.confirm({ title: 'Cancel payment?', message: 'The linked expense amounts will become unpaid again.', confirmText: 'Cancel payment', danger: true });
                 if (!okC) return;
                 try {
                     await api.cancelSettlement(household.householdId, st.settlementId);
-                    toast.success('Settlement cancelled.');
+                    toast.success('Payment cancelled.');
                     handle.close();
                     await loadAll();
                 } catch (err) {
-                    toast.error(err.message);
+                    toast.error(fmt.formatErrorSummary(err));
                 }
             });
         }
@@ -255,12 +348,12 @@
             verifyBtn.addEventListener('click', async () => {
                 try {
                     await api.verifySettlement(household.householdId, st.settlementId);
-                    toast.success('Payment verified!');
+                    toast.success('Payment verified! Balances updated.');
                     handle.close();
                     await loadAll();
                     layout.refreshUnreadBadge();
                 } catch (err) {
-                    toast.error(err.message);
+                    toast.error(fmt.formatErrorSummary(err));
                 }
             });
         }
@@ -269,79 +362,169 @@
         if (rejBtn) rejBtn.addEventListener('click', () => { handle.close(); openRejectModal(st); });
     }
 
-    async function loadAll() {
-        const period = storage.getPeriod();
-        document.getElementById('settle-subtitle').textContent = `See who owes whom and record payments for ${fmt.monthName(period.month)}.`;
+    function renderSettlementTable(list, targetEl, emptyTitle, emptySubtitle) {
+        if (!list.length) {
+            targetEl.innerHTML = `<div class="empty-state"><span class="icon-tile">${icons.get('receipt')}</span><div class="font-semibold">${fmt.escapeHtml(emptyTitle)}</div><p class="text-xs text-subtle">${fmt.escapeHtml(emptySubtitle)}</p></div>`;
+            return;
+        }
+        targetEl.innerHTML = `
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Payment</th><th>Method</th><th>Date</th><th class="text-right">Amount</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+                    <tbody>
+                        ${list.map((s) => {
+                            const isPayer = s.payerId === session.userId;
+                            const isPayee = s.payeeId === session.userId;
+                            const actions = [];
+                            if (isPayer && (s.status === 'AWAITING_PROOF' || s.status === 'REJECTED')) {
+                                actions.push(`<button type="button" class="btn btn-sm btn-primary" data-upload-id="${s.settlementId}">${icons.get('upload')} ${s.status === 'REJECTED' ? 'Re-upload proof' : 'Upload payment proof'}</button>`);
+                            }
+                            if (isPayee && s.status === 'PENDING') {
+                                actions.push(`<button type="button" class="btn btn-sm btn-success" data-verify-id="${s.settlementId}">Approve</button>`);
+                                actions.push(`<button type="button" class="btn btn-sm btn-danger" data-reject-id="${s.settlementId}">Reject</button>`);
+                            }
+                            actions.push(`<button type="button" class="btn btn-sm btn-secondary" data-detail-id="${s.settlementId}">${isPayee && s.status === 'PENDING' && s.paymentMethod === 'UPI' ? 'View proof' : 'Details'}</button>`);
+                            const isCash = s.paymentMethod === 'CASH';
+                            const proofHint = s.status === 'PENDING'
+                                ? (isCash ? 'Cash · awaiting receiver approval (no proof required)' : 'Proof submitted · awaiting receiver approval')
+                                : s.status === 'AWAITING_PROOF'
+                                    ? 'Proof not uploaded yet'
+                                    : s.status === 'VERIFIED'
+                                        ? 'Confirmed by receiver'
+                                        : s.status === 'REJECTED'
+                                            ? (isCash ? 'Rejected by receiver' : 'Rejected — needs new proof')
+                                            : 'Cancelled';
+                            const utrHtml = s.transactionRef
+                                ? `<div class="text-xs text-muted font-mono">UTR: ${fmt.escapeHtml(s.transactionRef)}</div>`
+                                : '';
+                            return `
+                                <tr>
+                                    <td>
+                                        <div class="font-semibold">${fmt.escapeHtml(fmt.firstName(s.payerName))} → ${fmt.escapeHtml(fmt.firstName(s.payeeName))}</div>
+                                        ${utrHtml}
+                                        <div class="text-xs text-subtle">${fmt.escapeHtml(proofHint)}</div>
+                                    </td>
+                                    <td class="text-muted">${fmt.escapeHtml(fmt.paymentMethodLabel(s.paymentMethod))}</td>
+                                    <td class="text-muted" style="white-space:nowrap;">${fmt.fullDate(s.paidDate)}</td>
+                                    <td class="text-right font-bold tabular-nums">${fmt.currency(s.amount)}</td>
+                                    <td>${fmt.statusBadge(s.status)}</td>
+                                    <td class="text-right"><div class="inline-flex gap-2 flex-wrap justify-end">${actions.join('')}</div></td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
+        targetEl.querySelectorAll('[data-detail-id]').forEach((b) => b.addEventListener('click', () => openSettlementDetailModal(Number(b.dataset.detailId))));
+        targetEl.querySelectorAll('[data-upload-id]').forEach((b) => {
+            b.addEventListener('click', () => {
+                const s = list.find((x) => x.settlementId === Number(b.dataset.uploadId));
+                if (s) openUploadProofModal(s);
+            });
+        });
+        targetEl.querySelectorAll('[data-verify-id]').forEach((b) => {
+            b.addEventListener('click', async () => {
+                try {
+                    await api.verifySettlement(household.householdId, Number(b.dataset.verifyId));
+                    toast.success('Payment verified! Balances updated.');
+                    await loadAll();
+                    layout.refreshUnreadBadge();
+                } catch (err) {
+                    toast.error(fmt.formatErrorSummary(err));
+                }
+            });
+        });
+        targetEl.querySelectorAll('[data-reject-id]').forEach((b) => {
+            b.addEventListener('click', () => {
+                const s = list.find((x) => x.settlementId === Number(b.dataset.rejectId));
+                if (s) openRejectModal(s);
+            });
+        });
+    }
 
+    async function loadAll() {
         try {
-            const [memRes, expRes, obsRes, optRes, stRes] = await Promise.all([
-                api.listMembers(household.householdId),
-                api.listExpenses(household.householdId, { year: period.year, month: period.month }),
+            const [obsRes, stRes] = await Promise.all([
                 api.getObligations(household.householdId),
-                api.getOptimization(household.householdId),
-                api.listSettlements(household.householdId, statusFilter ? { status: statusFilter } : {})
+                api.listSettlements(household.householdId)
             ]);
 
-            const members = memRes.data || [];
-            const expenses = expRes.data || [];
-            latestObligations = obsRes.data || { openSplits: [], pairwiseSummary: [] };
-            latestOptimization = optRes.data;
+            latestObligations = obsRes.data || { openSplits: [], pairwiseSummary: [], memberBalances: [] };
             const settlements = stRes.data || [];
 
-            const transfers = latestOptimization.optimizedTransfers || [];
-            const totalOutstandingPaise = transfers.reduce((s, t) => s + fmt.toPaise(t.suggestedAmount), 0);
-            const myOutPaise = transfers.filter((t) => t.fromUserId === session.userId).reduce((s, t) => s + fmt.toPaise(t.suggestedAmount), 0);
-            const myInPaise = transfers.filter((t) => t.toUserId === session.userId).reduce((s, t) => s + fmt.toPaise(t.suggestedAmount), 0);
-            const myNet = myInPaise - myOutPaise;
+            const pairwise = latestObligations.pairwiseSummary || [];
+            const myBal = (latestObligations.memberBalances || []).find((b) => b.userId === session.userId);
 
-            const monthTotalPaise = expenses.reduce((s, e) => s + fmt.toPaise(e.totalAmount), 0);
-            const splitPerPerson = fmt.fromPaise(Math.round(monthTotalPaise / Math.max(1, members.length)));
+            const youOwe = myBal
+                ? Number(myBal.totalUserOwes || 0)
+                : fmt.fromPaise(pairwise.filter((p) => p.fromUserId === session.userId).reduce((s, p) => s + fmt.toPaise(p.verifiedOutstanding), 0));
+            const youAreOwed = myBal
+                ? Number(myBal.totalOwedToUser || 0)
+                : fmt.fromPaise(pairwise.filter((p) => p.toUserId === session.userId).reduce((s, p) => s + fmt.toPaise(p.verifiedOutstanding), 0));
+            const netBalance = myBal
+                ? Number(myBal.netBalance || 0)
+                : fmt.fromPaise(fmt.toPaise(youAreOwed) - fmt.toPaise(youOwe));
+
+            const householdUnpaidPaise = pairwise.reduce((s, p) => s + fmt.toPaise(p.verifiedOutstanding), 0);
+            const householdPendingProofPaise = pairwise.reduce((s, p) => s + fmt.toPaise(p.pendingVerification), 0);
 
             document.getElementById('settle-kpis').innerHTML = `
                 <div class="kpi-card is-featured">
-                    <div class="kpi-top"><span class="kpi-label">Your balance</span><span class="icon-tile icon-tile-sm icon-tile-white">${icons.get('wallet')}</span></div>
-                    <div class="kpi-value">${fmt.currency(fmt.fromPaise(Math.abs(myNet)))}</div>
-                    <div class="kpi-meta">${myNet < 0 ? 'You owe' : myNet > 0 ? "You're owed" : 'All settled up'}</div>
+                    <div class="kpi-top"><span class="kpi-label">You need to pay</span><span class="icon-tile icon-tile-sm icon-tile-white">${icons.get('arrowRight')}</span></div>
+                    <div class="kpi-value ${youOwe > 0 ? 'text-danger' : ''}">${fmt.currency(youOwe)}</div>
+                    <div class="kpi-meta">${youOwe > 0 ? 'Direct unpaid amount you owe' : 'Nothing due from you'}</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-top"><span class="kpi-label">Total outstanding</span><span class="icon-tile icon-tile-sm">${icons.get('swap')}</span></div>
-                    <div class="kpi-value">${fmt.currency(fmt.fromPaise(totalOutstandingPaise))}</div>
-                    <div class="kpi-meta">Across ${transfers.length} pending ${transfers.length === 1 ? 'settlement' : 'settlements'}</div>
+                    <div class="kpi-top"><span class="kpi-label">You will receive</span><span class="icon-tile icon-tile-sm">${icons.get('checkCircle')}</span></div>
+                    <div class="kpi-value ${youAreOwed > 0 ? 'text-success' : ''}">${fmt.currency(youAreOwed)}</div>
+                    <div class="kpi-meta">${youAreOwed > 0 ? 'Direct unpaid amount owed to you' : 'Nothing owed to you'}</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-top"><span class="kpi-label">Split per person</span><span class="icon-tile icon-tile-sm">${icons.get('users')}</span></div>
-                    <div class="kpi-value">${fmt.currency(splitPerPerson)}</div>
-                    <div class="kpi-meta">${fmt.currency(fmt.fromPaise(monthTotalPaise))} split equally in ${fmt.monthName(period.month)}</div>
+                    <div class="kpi-top"><span class="kpi-label">Unpaid in this flat</span><span class="icon-tile icon-tile-sm">${icons.get('swap')}</span></div>
+                    <div class="kpi-value">${fmt.currency(fmt.fromPaise(householdUnpaidPaise))}</div>
+                    <div class="kpi-meta">${householdPendingProofPaise > 0 ? `${fmt.currency(fmt.fromPaise(householdPendingProofPaise))} waiting verification` : 'Money not yet paid between flatmates'}</div>
                 </div>
             `;
 
-            // Who owes whom
-            document.getElementById('who-owes-subtitle').textContent = `${fmt.monthLabel(period.year, period.month)} · ${household.householdName}`;
-            document.getElementById('who-owes-badge').textContent = `${transfers.length} pending`;
-            document.getElementById('who-owes-badge').className = `badge ${transfers.length ? 'badge-danger' : 'badge-success'}`;
+            document.getElementById('balance-explanation').innerHTML = `
+                ${icons.get('info')}
+                <div>
+                    <div class="font-bold text-sm">How to read your balances</div>
+                    <div class="text-xs text-muted mt-1">
+                        Every figure comes directly from unpaid shared expense splits (minus verified payments and adjusted for any linked adjustments).
+                        A payment is only deducted from <strong>Unpaid in this flat</strong> once the receiver verifies your proof.
+                    </div>
+                </div>
+            `;
+
+            // Direct pairwise "Who owes whom"
+            const unpaidPairs = pairwise.filter((p) => Number(p.verifiedOutstanding) > 0 || Number(p.pendingVerification) > 0);
+            document.getElementById('who-owes-badge').textContent = `${unpaidPairs.length} ${unpaidPairs.length === 1 ? 'balance' : 'balances'}`;
+            document.getElementById('who-owes-badge').className = `badge ${unpaidPairs.length ? 'badge-danger' : 'badge-success'}`;
 
             const whoBody = document.getElementById('who-owes-body');
-            if (!transfers.length) {
-                whoBody.innerHTML = `<div class="empty-state"><span class="icon-tile">${icons.get('checkCircle')}</span><div class="font-semibold">All settled up!</div><p class="text-xs text-subtle">No open balances remain in ${fmt.escapeHtml(household.householdName)}.</p></div>`;
+            if (!unpaidPairs.length) {
+                whoBody.innerHTML = `<div class="empty-state"><span class="icon-tile">${icons.get('checkCircle')}</span><div class="font-semibold">All settled up!</div><p class="text-xs text-subtle">No unpaid balances remain in ${fmt.escapeHtml(household.householdName)}.</p></div>`;
             } else {
                 whoBody.innerHTML = `
                     <div class="table-wrap">
                         <table class="data-table">
-                            <thead><tr><th>From</th><th>To</th><th class="text-right">Amount</th><th>Status</th><th class="text-right">Action</th></tr></thead>
+                            <thead><tr><th>From (Payer)</th><th>To (Receiver)</th><th class="text-right">Unpaid Amount</th><th class="text-right">Pending Verification</th><th class="text-right">Action</th></tr></thead>
                             <tbody>
-                                ${transfers.map((t, idx) => {
-                                    const isMePayer = t.fromUserId === session.userId;
-                                    const fromLabel = isMePayer ? `${fmt.firstName(t.fromName)} (you)` : fmt.firstName(t.fromName);
-                                    const toLabel = t.toUserId === session.userId ? `${fmt.firstName(t.toName)} (you)` : fmt.firstName(t.toName);
-                                    const actionBtn = isMePayer
-                                        ? `<a href="settle-up.html?payeeId=${t.toUserId}&amount=${t.suggestedAmount}&source=OPTIMIZED&optIndex=${idx}" class="btn btn-sm btn-primary">Pay ${fmt.escapeHtml(fmt.firstName(t.toName))}</a>`
-                                        : `<button type="button" class="btn btn-sm btn-secondary" data-view-member="${t.fromUserId}" data-view-name="${fmt.escapeHtml(t.fromName)}">View ${fmt.escapeHtml(fmt.firstName(t.fromName))} details</button>`;
+                                ${unpaidPairs.map((p) => {
+                                    const isMePayer = p.fromUserId === session.userId;
+                                    const fromLabel = isMePayer ? `${fmt.firstName(p.fromName)} (you)` : fmt.firstName(p.fromName);
+                                    const toLabel = p.toUserId === session.userId ? `${fmt.firstName(p.toName)} (you)` : fmt.firstName(p.toName);
+                                    const actionBtn = isMePayer && Number(p.verifiedOutstanding) > 0
+                                        ? `<a href="settle-up.html?payeeId=${p.toUserId}&amount=${p.verifiedOutstanding}" class="btn btn-sm btn-primary">Pay ${fmt.escapeHtml(fmt.firstName(p.toName))}</a>`
+                                        : `<button type="button" class="btn btn-sm btn-secondary" data-view-member="${p.fromUserId}" data-view-name="${fmt.escapeHtml(p.fromName)}">View details</button>`;
                                     return `
                                         <tr>
-                                            <td><div class="cell-with-icon">${fmt.avatarHtml(t.fromUserId, t.fromName, 'avatar-sm')}<span class="font-semibold">${fmt.escapeHtml(fromLabel)}</span></div></td>
+                                            <td><div class="cell-with-icon">${fmt.avatarHtml(p.fromUserId, p.fromName, 'avatar-sm')}<span class="font-semibold">${fmt.escapeHtml(fromLabel)}</span></div></td>
                                             <td class="text-muted">${fmt.escapeHtml(toLabel)}</td>
-                                            <td class="text-right font-bold tabular-nums">${fmt.currency(t.suggestedAmount)}</td>
-                                            <td><span class="badge badge-danger">Pending</span></td>
+                                            <td class="text-right font-bold tabular-nums">${fmt.currency(p.verifiedOutstanding)}</td>
+                                            <td class="text-right tabular-nums text-muted">${Number(p.pendingVerification) > 0 ? fmt.currency(p.pendingVerification) : '—'}</td>
                                             <td class="text-right">${actionBtn}</td>
                                         </tr>
                                     `;
@@ -355,129 +538,29 @@
                 });
             }
 
-            // Explanation banner
-            document.getElementById('balance-explanation').innerHTML = `
-                ${icons.get('info')}
-                <div>
-                    <div class="font-bold text-sm">How the balances are calculated</div>
-                    <div class="text-xs text-muted mt-1">
-                        Open balances are computed dynamically from every non-deleted expense split minus verified settlement allocations.
-                        ${latestOptimization.zeroSumVerified ? 'Zero-sum invariant verified across all flatmates.' : ''}
-                    </div>
-                </div>
-            `;
+            // Separate pending vs completed settlements
+            const pendingList = settlements.filter((s) => s.status === 'AWAITING_PROOF' || s.status === 'PENDING' || s.status === 'REJECTED');
+            const completedList = settlements.filter((s) => s.status === 'VERIFIED' || s.status === 'CANCELLED');
 
-            // Recorded settlements
-            const recBody = document.getElementById('settlements-records-body');
-            if (!settlements.length) {
-                recBody.innerHTML = `<div class="empty-state"><span class="icon-tile">${icons.get('receipt')}</span><div class="font-semibold">No settlements found</div><p class="text-xs text-subtle">Try another filter or click "Settle up" to record a payment.</p></div>`;
-            } else {
-                recBody.innerHTML = `
-                    <div class="table-wrap">
-                        <table class="data-table">
-                            <thead><tr><th>Payment</th><th>Method</th><th>Date</th><th class="text-right">Amount</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
-                            <tbody>
-                                ${settlements.map((s) => {
-                                    const isPayer = s.payerId === session.userId;
-                                    const isPayee = s.payeeId === session.userId;
-                                    const actions = [];
-                                    if (isPayer && (s.status === 'AWAITING_PROOF' || s.status === 'REJECTED')) {
-                                        actions.push(`<button type="button" class="btn btn-sm btn-primary" data-upload-id="${s.settlementId}">Upload proof</button>`);
-                                    }
-                                    if (isPayee && s.status === 'PENDING') {
-                                        actions.push(`<button type="button" class="btn btn-sm btn-success" data-verify-id="${s.settlementId}">Verify</button>`);
-                                    }
-                                    actions.push(`<button type="button" class="btn btn-sm btn-secondary" data-detail-id="${s.settlementId}">Details</button>`);
-                                    return `
-                                        <tr>
-                                            <td>
-                                                <div class="font-semibold">${fmt.escapeHtml(fmt.firstName(s.payerName))} → ${fmt.escapeHtml(fmt.firstName(s.payeeName))}</div>
-                                                <div class="text-xs text-subtle">${s.allocations.length} ${s.allocations.length === 1 ? 'allocation' : 'allocations'} · ${fmt.escapeHtml(s.sourceType)}</div>
-                                            </td>
-                                            <td class="text-muted">${fmt.escapeHtml(fmt.paymentMethodLabel(s.paymentMethod))}</td>
-                                            <td class="text-muted" style="white-space:nowrap;">${fmt.fullDate(s.paidDate)}</td>
-                                            <td class="text-right font-bold tabular-nums">${fmt.currency(s.amount)}</td>
-                                            <td>${fmt.statusBadge(s.status)}</td>
-                                            <td class="text-right"><div class="inline-flex gap-2">${actions.join('')}</div></td>
-                                        </tr>
-                                    `;
-                                }).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                `;
-                recBody.querySelectorAll('[data-detail-id]').forEach((b) => b.addEventListener('click', () => openSettlementDetailModal(Number(b.dataset.detailId))));
-                recBody.querySelectorAll('[data-upload-id]').forEach((b) => {
-                    b.addEventListener('click', () => {
-                        const s = settlements.find((x) => x.settlementId === Number(b.dataset.uploadId));
-                        if (s) openUploadProofModal(s);
-                    });
-                });
-                recBody.querySelectorAll('[data-verify-id]').forEach((b) => {
-                    b.addEventListener('click', async () => {
-                        try {
-                            await api.verifySettlement(household.householdId, Number(b.dataset.verifyId));
-                            toast.success('Payment verified!');
-                            await loadAll();
-                            layout.refreshUnreadBadge();
-                        } catch (err) {
-                            toast.error(err.message);
-                        }
-                    });
-                });
-            }
+            document.getElementById('pending-st-badge').textContent = `${pendingList.length} pending`;
+            document.getElementById('completed-st-badge').textContent = `${completedList.filter((s) => s.status === 'VERIFIED').length} verified`;
 
-            // M5 Optimization comparison
-            const opt = latestOptimization;
-            document.getElementById('opt-savings-badge').textContent = opt.transactionsSaved > 0
-                ? `${opt.transactionsSaved} fewer ${opt.transactionsSaved === 1 ? 'transfer' : 'transfers'}`
-                : 'Optimal count';
-            document.getElementById('opt-body').innerHTML = `
-                <div class="grid-equal-2">
-                    <div>
-                        <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">Raw pairwise debts (${opt.rawTransactionCount})</div>
-                        <div class="flex flex-col gap-2">
-                            ${opt.rawTransfers.length ? opt.rawTransfers.map((r) => `
-                                <div class="opt-transfer-card">
-                                    <span class="text-sm">${fmt.escapeHtml(fmt.firstName(r.fromName))} → ${fmt.escapeHtml(fmt.firstName(r.toName))}</span>
-                                    <span class="font-bold tabular-nums">${fmt.currency(r.amount)}</span>
-                                </div>
-                            `).join('') : '<p class="text-xs text-subtle">No raw debts.</p>'}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-xs font-bold text-subtle mb-2" style="text-transform:uppercase;letter-spacing:0.06em;">Optimized plan (${opt.optimizedTransactionCount})</div>
-                        <div class="flex flex-col gap-2">
-                            ${opt.optimizedTransfers.length ? opt.optimizedTransfers.map((t, i) => `
-                                <div class="opt-transfer-card is-suggested">
-                                    <div>
-                                        <div class="text-sm font-bold">${fmt.escapeHtml(fmt.firstName(t.fromName))} → ${fmt.escapeHtml(fmt.firstName(t.toName))}</div>
-                                        <div class="text-xs text-subtle">${t.suggestedAllocations.length} suggested allocations</div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="font-bold tabular-nums">${fmt.currency(t.suggestedAmount)}</span>
-                                        ${t.fromUserId === session.userId ? `<a href="settle-up.html?payeeId=${t.toUserId}&amount=${t.suggestedAmount}&source=OPTIMIZED&optIndex=${i}" class="btn btn-sm btn-primary">Apply</a>` : ''}
-                                    </div>
-                                </div>
-                            `).join('') : '<p class="text-xs text-subtle">Everyone is settled!</p>'}
-                        </div>
-                    </div>
-                </div>
-                <p class="text-xs text-subtle mt-4">${icons.get('sparkles').replace('<svg', '<svg style="width:14px;height:14px;display:inline;vertical-align:middle;margin-right:4px;"')} ${fmt.escapeHtml(opt.heuristicNote)}</p>
-            `;
+            renderSettlementTable(
+                pendingList,
+                document.getElementById('settlements-pending-body'),
+                'No pending payments',
+                'Payments awaiting proof upload or receiver verification will appear here.'
+            );
+            renderSettlementTable(
+                completedList,
+                document.getElementById('settlements-completed-body'),
+                'No completed payments yet',
+                'Verified and cancelled payments will be tracked here for your records.'
+            );
         } catch (err) {
-            toast.error(err.message);
+            toast.error(fmt.formatErrorSummary(err));
         }
     }
-
-    document.querySelectorAll('#st-filter-tabs .tab-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#st-filter-tabs .tab-btn').forEach((b) => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
-            statusFilter = btn.dataset.status;
-            loadAll();
-        });
-    });
 
     layout.onPeriodChange(loadAll);
     await loadAll();
