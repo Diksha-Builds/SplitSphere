@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Email — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/auth.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+    <button type="button" class="icon-btn auth-theme-toggle" id="auth-theme-toggle" aria-label="Toggle theme"></button>
+    <div class="auth-shell">
+        <aside class="auth-brand-panel">
+            <div class="brand-mark" style="padding:0;">
+                <span class="brand-logo" id="brand-logo"></span>
+                <span>SplitSphere</span>
+            </div>
+
+            <div class="auth-hero">
+                <span class="badge-eyebrow" style="background:var(--color-surface);align-self:flex-start;">Email verification</span>
+                <h1>Check your inbox.</h1>
+                <p>Enter the 6-digit code we sent to confirm your email address before logging in.</p>
+                <div id="auth-illustration"></div>
+            </div>
+
+            <div class="auth-brand-footer">
+                <strong>SplitSphere</strong>
+                <span>Made for shared homes</span>
+            </div>
+        </aside>
+
+        <main class="auth-form-panel">
+            <div class="auth-form-wrap">
+                <div class="auth-heading">
+                    <span class="badge-eyebrow" style="align-self:flex-start;">One last step</span>
+                    <h2>Verify your email</h2>
+                    <p class="text-sm text-muted">Codes are valid for 10 minutes.</p>
+                </div>
+
+                <form class="auth-card" id="verify-form" novalidate>
+                    <div id="verify-alert"></div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="verify-email">Email address</label>
+                        <input class="form-control" id="verify-email" type="email" placeholder="rohan@example.com" autocomplete="email" required>
+                        <div class="form-error" id="err-verify-email"></div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="verify-otp">6-digit verification code</label>
+                        <input class="form-control font-mono tabular-nums" id="verify-otp" type="text" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="123456" autocomplete="one-time-code" required>
+                        <div class="form-hint">Check your spam or promotions folder if you don't see it within a minute.</div>
+                        <div class="form-error" id="err-verify-otp"></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-lg btn-block" id="verify-submit">
+                        <span>Verify email</span>
+                        <span id="submit-arrow"></span>
+                    </button>
+
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="text-xs text-subtle">Didn't receive a code?</span>
+                        <button type="button" class="btn btn-sm btn-secondary" id="resend-otp-btn">Resend OTP</button>
+                    </div>
+                </form>
+
+                <p class="auth-switch-text">
+                    Already verified? <a href="login.html">Go to login</a>
+                </p>
+            </div>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/pages/verify-email.js"></script>
+</body>
+</html>

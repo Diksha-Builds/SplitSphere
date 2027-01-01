@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settlements — SplitSphere</title>
+    <link rel="stylesheet" href="../css/variables.css">
+    <link rel="stylesheet" href="../css/base.css">
+    <link rel="stylesheet" href="../css/components.css">
+    <link rel="stylesheet" href="../css/layout.css">
+    <link rel="stylesheet" href="../css/responsive.css">
+    <script>(function(){try{var t=localStorage.getItem("splitsphere_theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+    <div class="app-shell" id="app-shell">
+        <main class="page-content" id="page-content">
+            <section class="page-header">
+                <div>
+                    <div class="page-eyebrow">Household balances</div>
+                    <h1>Settlements</h1>
+                    <p class="page-subtitle" id="settle-subtitle">See clearly who owes whom, record payments, and upload or verify payment proofs.</p>
+                </div>
+                <div class="page-actions">
+                    <a href="settle-up.html" class="btn btn-primary" id="go-settle-up-btn"></a>
+                </div>
+            </section>
+
+            <!-- Simplified KPIs: Net Balance, You Owe, You Are Owed, Unpaid Amount -->
+            <section class="kpi-grid" id="settle-kpis" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));"></section>
+
+            <div class="alert alert-info" id="balance-explanation"></div>
+
+            <!-- Who owes whom (direct pairwise obligations) -->
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Who owes whom</h2>
+                        <p class="card-subtitle" id="who-owes-subtitle">Direct unpaid amounts from shared expenses</p>
+                    </div>
+                    <span class="badge badge-danger" id="who-owes-badge">0 unpaid</span>
+                </div>
+                <div id="who-owes-body"></div>
+            </section>
+
+            <!-- Pending & Awaiting Action Settlements -->
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Pending &amp; awaiting action</h2>
+                        <p class="card-subtitle">Payments waiting for proof upload, payee verification, or re-upload after rejection. Uploading proof does not mark a payment as verified until the receiver confirms it.</p>
+                    </div>
+                    <span class="badge badge-warning" id="pending-st-badge">0 pending</span>
+                </div>
+                <div id="settlements-pending-body"></div>
+            </section>
+
+            <!-- Completed & Cancelled Settlements -->
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Completed &amp; cancelled payments</h2>
+                        <p class="card-subtitle">Verified payments already reduce unpaid amounts. Cancelled payments are kept for history.</p>
+                    </div>
+                    <span class="badge badge-success" id="completed-st-badge">0 completed</span>
+                </div>
+                <div id="settlements-completed-body"></div>
+            </section>
+        </main>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/constants.js"></script>
+    <script src="../js/utils/format.js"></script>
+    <script src="../js/utils/storage.js"></script>
+    <script src="../js/utils/icons.js"></script>
+    <script src="../js/mock-api.js"></script>
+    <script src="../js/api.js"></script>
+    <script src="../js/components/toast.js"></script>
+    <script src="../js/components/modal.js"></script>
+    <script src="../js/components/layout.js"></script>
+    <script src="../js/pages/settlements.js"></script>
+</body>
+</html>
